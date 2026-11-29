@@ -14,6 +14,9 @@ export function useArchive(month: string | null) {
     queryKey: ["archive", month],
     queryFn: () => fetchArchive(month as string),
     enabled: !!month,
+    // A month that was never archived answers 404 — that's an answer, not a
+    // blip, so don't spend ~7s retrying it before falling back to live figures.
+    retry: (count, err) => !String(err instanceof Error ? err.message : err).startsWith("404") && count < 3,
   });
 }
 

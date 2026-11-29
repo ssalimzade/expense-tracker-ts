@@ -16,8 +16,14 @@ export function useSaveParitySettings() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (s: ParitySettings) => saveParitySettings(s),
-    // Optimistic: the tick should land the moment it's pressed.
-    onMutate: (s) => qc.setQueryData(["parity-settings"], s),
+    // Whole-blob saves: run one at a time so they land in the order made.
+    scope: { id: "parity-settings" },
+    // Optimistic: the tick should land the moment it's pressed. Cancel any
+    // refetch in flight first, or it could overwrite the optimistic value.
+    onMutate: async (s) => {
+      await qc.cancelQueries({ queryKey: ["parity-settings"] });
+      qc.setQueryData(["parity-settings"], s);
+    },
     meta: { error: "Couldn't save" },
     onSettled: () => qc.invalidateQueries({ queryKey: ["parity-settings"] }),
   });
@@ -31,7 +37,11 @@ export function useSaveDirectDebits() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (list: DirectDebit[]) => saveDirectDebits(list),
-    onMutate: (list) => qc.setQueryData(["direct-debits"], list),
+    scope: { id: "direct-debits" },
+    onMutate: async (list) => {
+      await qc.cancelQueries({ queryKey: ["direct-debits"] });
+      qc.setQueryData(["direct-debits"], list);
+    },
     meta: { error: "Couldn't save direct debits" },
     onSettled: () => qc.invalidateQueries({ queryKey: ["direct-debits"] }),
   });

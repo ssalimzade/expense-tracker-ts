@@ -16,8 +16,8 @@ import MoneyInput from "../MoneyInput";
 import ParityPanel from "./ParityPanel";
 import { gbp, gbp0, formatMonthLabel, toMonthKey } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
-import { diffInBills as diffInBillsFor, leftToPay as leftToPayFor, parity, shortDate, type DiffPart } from "../../lib/parity";
-import { AUTO_SOURCES, isAutoSource, type AutoSource } from "../../lib/balances";
+import { diffInBills as diffInBillsFor, leftToPay as leftToPayFor, parity, dayMonth, type DiffPart } from "../../lib/parity";
+import { AUTO_SOURCES, effectiveBalance, isAutoSource } from "../../lib/balances";
 import { addMonths } from "../../lib/savingsGoal";
 import type { Transaction } from "../../types/transaction";
 import type { BalanceValues } from "../../api/balance";
@@ -351,12 +351,16 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   const paritySettings = useParitySettings();
   const saveParity = useSaveParitySettings();
   const [draft, setDraft] = useState<BalanceValues>(DEFAULTS);
+  // Which month the draft holds. Until it matches, the draft is DEFAULTS (or the
+  // last month's figures), and the parity check must not read it.
+  const [draftMonth, setDraftMonth] = useState<string | null>(null);
 
   useEffect(() => {
     if (query.data) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { month: _m, ...vals } = query.data;
       setDraft({ ...DEFAULTS, ...vals });
+      setDraftMonth(query.data.month);
     }
   }, [query.data]);
 
@@ -365,11 +369,6 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   const isCurrentMonth = month === toMonthKey(new Date());
   const previous = usePreviousMonth(isCurrentMonth ? month : null);
   const live = accountsQuery.data ?? {};
-  const autoValueFor = (key: AutoSource): number | undefined => {
-    if (!isCurrentMonth) return undefined;
-    const v = live[key];
-    return typeof v === "number" ? v : undefined;
-  };
 
   // Auto "diff in bills" = for every bill actually PAID this month, the gap
   // between what was allocated in the rent tab and what was really paid
@@ -400,18 +399,9 @@ export default function BalanceSection({ month, figures }: { month: string; figu
 
   // The value a card actually shows: manual override → saved amount; otherwise
   // the live account balance (current month) falling back to the saved amount.
-  const effectiveValue = (key: BalanceCardKey): number => {
-    if (key === "diff_in_bills") return diffInBills;
-    if (isAutoSource(key)) {
-      const manual = draft[`${key}_manual`] as boolean;
-      if (!manual) {
-        const auto = autoValueFor(key);
-        if (auto !== undefined) return auto;
-      }
-      return draft[key];
-    }
-    return draft[key];
-  };
+  // Same rule as the Accounts view (`lib/balances.ts`), so the two never disagree.
+  const effectiveValue = (key: BalanceCardKey): number =>
+    key === "diff_in_bills" ? diffInBills : effectiveBalance(key, draft, live, isCurrentMonth);
 
   function commit(key: keyof BalanceValues, value: number) {
     const next: BalanceValues = { ...draft, [key]: value };
@@ -444,8 +434,12 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   // Remaining should equal Total Balance (BUSINESS_RULES.md). Only the current
   // month has live balances, so only it can be checked.
   const carryInMoved = !!paritySettings.data?.carry_in_moved[month];
+  // Wait for every input: a check run on half-loaded figures (Marcus still 0,
+  // last month not in yet) would flash a false orange.
+  const parityReady =
+    isCurrentMonth && !!rentQuery.data && draftMonth === month && !!accountsQuery.data && previous !== undefined;
   const parityResult =
-    isCurrentMonth && rentQuery.data && query.data
+    parityReady && rentQuery.data
       ? parity({
           month,
           rent: rentQuery.data,
@@ -454,12 +448,14 @@ export default function BalanceSection({ month, figures }: { month: string; figu
           spent: figures.spent,
           transactions: figures.transactions,
           flexSpend: figures.flexSpend,
-          prev: previous,
+          prev: previous ?? undefined,
           carryInMoved,
         })
       : undefined;
   const toggleCarryIn = (moved: boolean) => {
-    const current = paritySettings.data?.carry_in_moved ?? {};
+    // Saving without the loaded settings would wipe every other month's tick.
+    if (!paritySettings.data) return;
+    const current = paritySettings.data.carry_in_moved;
     const { [month]: _drop, ...rest } = current;
     saveParity.mutate({ carry_in_moved: moved ? { ...rest, [month]: true } : rest });
   };
@@ -470,7 +466,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   for (const k of AUTO_SOURCES) {
     const asOf = live.as_of?.[k];
     if (draft[`${k}_manual`] || !asOf || asOf >= staleCutoff) continue;
-    stale.push(`${ITEMS.find((i) => i.key === k)?.label ?? k} ${shortDate(asOf)}`);
+    stale.push(`${ITEMS.find((i) => i.key === k)?.label ?? k} ${dayMonth(asOf)}`);
   }
 
   const renderCard = ({ key, label }: (typeof ITEMS)[number]) => {
@@ -566,6 +562,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
         <ParityPanel
           result={parityResult}
           carryInMoved={carryInMoved}
+          canToggleCarryIn={paritySettings.isSuccess}
           onToggleCarryIn={toggleCarryIn}
           stale={stale}
         />

@@ -2,7 +2,7 @@ import type { DirectDebit } from "../api/plan";
 import type { BudgetMap } from "../types/budget";
 import type { RentData } from "../types/rent";
 import type { Transaction } from "../types/transaction";
-import { rentIsPaid, rentShare } from "./rent";
+import { rentCell, rentIsPaid, rentShare } from "./rent";
 import { addMonths } from "./savingsGoal";
 
 /**
@@ -81,8 +81,12 @@ export function resolveDebit(d: DirectDebit, month: string, inp: NeedsInput): Du
     case "rent": {
       const key = d.source.key;
       const paid = rentIsPaid(inp.rent, month, key) || seen;
-      // Unpaid, your share of the allocation; paid, what actually went.
-      return { debit: d, month, amount: rentShare(inp.rent, month, key), paid };
+      // Unpaid, your share of the allocation; paid, what actually went. Next
+      // month's row is often not filled in yet; a blank one would read £0 and
+      // call the account spare, so this month's allocation stands in.
+      const blank = !paid && month !== inp.month && !rentCell(inp.rent, month, key).amount;
+      const amount = blank ? rentCell(inp.rent, inp.month, key).amount ?? 0 : rentShare(inp.rent, month, key);
+      return { debit: d, month, amount, paid };
     }
     case "category": {
       const b = isCurrent ? inp.budgets.current : inp.budgets.next;

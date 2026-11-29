@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useCurrentParity } from "../../hooks/useParityCheck";
 import { useDirectDebits, useSaveDirectDebits } from "../../hooks/usePlan";
 import { useBudget } from "../../hooks/useBudget";
 import type { DebitSource, DirectDebit } from "../../api/plan";
-import { accountNeeds, DEBIT_ACCOUNTS, newDebitId, resolveDebit, type AccountNeed } from "../../lib/directDebits";
+import { accountNeeds, DEBIT_ACCOUNTS, debitAccountLabel, newDebitId, resolveDebit, type AccountNeed } from "../../lib/directDebits";
 import { effectiveBalance } from "../../lib/balances";
 import { salaryCredits } from "../../lib/parity";
 import { addMonths } from "../../lib/savingsGoal";
@@ -12,7 +12,6 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import type { RentData } from "../../types/rent";
 import { QueryState } from "../common";
 import Select from "../Select";
-import MoneyInput from "../MoneyInput";
 
 const SURFACE = "rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800";
 const LABEL = "text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400";
@@ -59,21 +58,28 @@ function InlineText({
   ariaLabel: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // Escape blurs straight away, and the blur handler would still see the typed
+  // text in this render's closure — so it has to be told to discard it.
+  const cancelled = useRef(false);
   return (
     <input
       type="text"
       aria-label={ariaLabel}
       value={draft ?? value}
       placeholder={placeholder}
-      onFocus={() => setDraft(value)}
+      onFocus={() => {
+        cancelled.current = false;
+        setDraft(value);
+      }}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
-        if (draft != null && draft.trim() !== value) onCommit(draft.trim());
+        if (!cancelled.current && draft != null && draft.trim() !== value) onCommit(draft.trim());
         setDraft(null);
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         if (e.key === "Escape") {
+          cancelled.current = true;
           setDraft(null);
           (e.target as HTMLInputElement).blur();
         }
@@ -127,14 +133,18 @@ export default function AccountsPlan() {
   const nextBudget = useBudget(addMonths(p.month, 1));
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ label: "", source: "fixed", amount: "", account: "monzo", day: "", match: "" });
-  const [undo, setUndo] = useState<{ list: DirectDebit[]; label: string } | null>(null);
+  // Only the deleted debit and where it sat — Undo puts it back into whatever
+  // the list is by then, so edits made since aren't rolled back.
+  const [undo, setUndo] = useState<{ debit: DirectDebit; index: number } | null>(null);
 
-  if (p.loading || !ddQuery.data)
+  if (p.loading || !ddQuery.data) {
+    const error = (p.loading ? p.error : null) || ddQuery.error;
     return (
-      <QueryState isLoading={!ddQuery.error} error={ddQuery.error}>
+      <QueryState isLoading={!error} error={error}>
         {null}
       </QueryState>
     );
+  }
 
   const { month, result, rent, values, live, transactions, budgets } = p;
   const debits = ddQuery.data;
@@ -159,8 +169,16 @@ export default function AccountsPlan() {
   const update = (id: string, patch: Partial<DirectDebit>) =>
     save(debits.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   const remove = (d: DirectDebit) => {
-    setUndo({ list: debits, label: d.label });
+    setUndo({ debit: d, index: debits.findIndex((x) => x.id === d.id) });
     save(debits.filter((x) => x.id !== d.id));
+  };
+  const restore = () => {
+    if (!undo) return;
+    if (!debits.some((x) => x.id === undo.debit.id)) {
+      const at = Math.min(Math.max(undo.index, 0), debits.length);
+      save([...debits.slice(0, at), undo.debit, ...debits.slice(at)]);
+    }
+    setUndo(null);
   };
   const add = () => {
     const label = form.label.trim();
@@ -272,9 +290,9 @@ export default function AccountsPlan() {
 
         {undo && (
           <div className="flex items-center justify-between gap-3 bg-gray-50 px-4 py-2 text-xs dark:bg-gray-800/60 sm:px-6">
-            <span className="text-gray-600 dark:text-gray-300">Deleted {undo.label}.</span>
+            <span className="text-gray-600 dark:text-gray-300">Deleted {undo.debit.label}.</span>
             <span className="flex gap-3">
-              <button type="button" className="font-semibold text-gray-900 underline dark:text-white" onClick={() => { save(undo.list); setUndo(null); }}>
+              <button type="button" className="font-semibold text-gray-900 underline dark:text-white" onClick={restore}>
                 Undo
               </button>
               <button type="button" className="text-gray-400" onClick={() => setUndo(null)} aria-label="Dismiss">
@@ -315,19 +333,32 @@ export default function AccountsPlan() {
                 </div>
                 <div className="flex items-center gap-2 text-sm tabular-nums">
                   {d.source.kind === "fixed" ? (
-                    <MoneyInput
-                      value={d.source.amount}
-                      ariaLabel="Amount"
-                      className="!w-20 !text-left"
-                      onCommit={(v) => update(d.id, { source: { kind: "fixed", amount: v } })}
+                    // Pence matter here (£11.99), so not the whole-pound MoneyInput.
+                    <InlineText
+                      value={d.source.amount.toFixed(2)}
+                      ariaLabel={`${d.label} amount`}
+                      className="w-24 tabular-nums"
+                      onCommit={(v) => {
+                        const n = Math.round(Number(v.replace(/[£,\s]/g, "")) * 100) / 100;
+                        if (Number.isFinite(n) && n >= 0) update(d.id, { source: { kind: "fixed", amount: n } });
+                      }}
                     />
                   ) : (
-                    <span className="px-2 text-gray-700 dark:text-gray-200">{gbp(resolved?.amount ?? 0)}</span>
+                    <span className="px-2 text-gray-700 dark:text-gray-200">{gbp(resolved.amount)}</span>
                   )}
-                  {resolved?.paid && <span className={`text-xs ${GOOD}`}>paid</span>}
+                  {resolved.paid && <span className={`text-xs ${GOOD}`}>paid</span>}
                 </div>
                 <div>
-                  <Select value={d.account} options={ACCOUNT_OPTIONS} onChange={(v) => update(d.id, { account: v })} className="w-full rounded-lg px-2 py-1 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800" />
+                  <Select
+                    value={d.account}
+                    ariaLabel={`${d.label} account`}
+                    options={
+                      // An account saved before the app knows it (e.g. Lloyds) stays selectable.
+                      ACCOUNT_OPTIONS.some((o) => o.value === d.account)
+                        ? ACCOUNT_OPTIONS
+                        : [...ACCOUNT_OPTIONS, { value: d.account, label: debitAccountLabel(d.account) }]
+                    }
+                    onChange={(v) => update(d.id, { account: v })} className="w-full rounded-lg px-2 py-1 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800" />
                 </div>
               </li>
             );
@@ -351,7 +382,7 @@ export default function AccountsPlan() {
               </label>
               <div className="col-span-2 text-xs text-gray-500 sm:col-span-1">
                 Amount comes from
-                <Select value={form.source} options={opts} onChange={(v) => setForm({ ...form, source: v })} className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-sm text-gray-900 ring-1 ring-gray-200 dark:bg-gray-900 dark:text-white dark:ring-gray-700" />
+                <Select value={form.source} ariaLabel="Amount comes from" options={opts} onChange={(v) => setForm({ ...form, source: v })} className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-sm text-gray-900 ring-1 ring-gray-200 dark:bg-gray-900 dark:text-white dark:ring-gray-700" />
               </div>
               {form.source === "fixed" && (
                 <label className="text-xs text-gray-500">
@@ -367,7 +398,7 @@ export default function AccountsPlan() {
               )}
               <div className="text-xs text-gray-500">
                 From account
-                <Select value={form.account} options={ACCOUNT_OPTIONS} onChange={(v) => setForm({ ...form, account: v })} className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-sm text-gray-900 ring-1 ring-gray-200 dark:bg-gray-900 dark:text-white dark:ring-gray-700" />
+                <Select value={form.account} ariaLabel="From account" options={ACCOUNT_OPTIONS} onChange={(v) => setForm({ ...form, account: v })} className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-sm text-gray-900 ring-1 ring-gray-200 dark:bg-gray-900 dark:text-white dark:ring-gray-700" />
               </div>
               <label className="text-xs text-gray-500">
                 Day (optional)

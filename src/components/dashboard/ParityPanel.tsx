@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { gbp, gbp0 } from "../../lib/format";
-import { PARITY_TOLERANCE, shortDate, signed, type ParityCause, type ParityResult } from "../../lib/parity";
+import { PARITY_TOLERANCE, dayMonth, signed, signed0, type ParityCause, type ParityResult } from "../../lib/parity";
 
 const SOURCE_LABEL: Record<string, string> = {
   monzo: "Monzo",
@@ -77,6 +77,8 @@ interface Props {
   /** "Moved" tick for the opening figure. */
   carryInMoved: boolean;
   onToggleCarryIn: (moved: boolean) => void;
+  /** False until the saved ticks have loaded — saving earlier would wipe them. */
+  canToggleCarryIn: boolean;
   /** Live balances older than a couple of days, e.g. "Nationwide 26 Nov". */
   stale: string[];
 }
@@ -86,7 +88,7 @@ interface Props {
  * whether it does, and when it doesn't, what accounts for the gap: green when
  * every pound has a known cause, orange when some of it doesn't.
  */
-export default function ParityPanel({ result, carryInMoved, onToggleCarryIn, stale }: Props) {
+export default function ParityPanel({ result, carryInMoved, onToggleCarryIn, canToggleCarryIn, stale }: Props) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const { level, difference, unexplained, causes, review, carryIn } = result;
@@ -117,7 +119,7 @@ export default function ParityPanel({ result, carryInMoved, onToggleCarryIn, sta
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 text-left sm:px-5"
       >
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${tone.chip}`}>
@@ -137,7 +139,7 @@ export default function ParityPanel({ result, carryInMoved, onToggleCarryIn, sta
           </span>
           <span>
             Diff <b className={Math.abs(difference) < PARITY_TOLERANCE ? "text-gray-800 dark:text-gray-100" : amountTone(difference)}>
-              {Math.abs(difference) < PARITY_TOLERANCE ? "£0" : signed(difference).replace(/\.\d\d$/, "")}
+              {Math.abs(difference) < PARITY_TOLERANCE ? "£0" : signed0(difference)}
             </b>
           </span>
           <svg
@@ -169,7 +171,8 @@ export default function ParityPanel({ result, carryInMoved, onToggleCarryIn, sta
                       <button
                         type="button"
                         onClick={() => onToggleCarryIn(!carryInMoved)}
-                        className={`mt-2 rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                        disabled={!canToggleCarryIn}
+                        className={`mt-2 rounded-xl disabled:opacity-40 px-3 py-1.5 text-xs font-semibold ${
                           carryInMoved
                             ? "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                             : "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
@@ -208,7 +211,7 @@ export default function ParityPanel({ result, carryInMoved, onToggleCarryIn, sta
               <ul className="mt-2 divide-y divide-gray-100 text-xs dark:divide-gray-800">
                 {shownRows.map((r, i) => (
                   <li key={i} className="flex items-center gap-3 py-1.5">
-                    <span className="w-12 shrink-0 tabular-nums text-gray-400">{shortDate(r.created)}</span>
+                    <span className="w-12 shrink-0 tabular-nums text-gray-400">{dayMonth(r.created)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-gray-700 dark:text-gray-200">{r.description}</span>
                       <span className="text-gray-400">

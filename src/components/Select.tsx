@@ -14,6 +14,8 @@ interface Props {
   capitalize?: boolean;
   /** Shown when no option matches the current value. */
   placeholder?: string;
+  /** Accessible name for what's being chosen, when no visible label wraps it. */
+  ariaLabel?: string;
 }
 
 interface Coords {
@@ -38,6 +40,7 @@ export default function Select({
   className = "",
   capitalize = false,
   placeholder = "Select…",
+  ariaLabel,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<Coords | null>(null);
@@ -92,6 +95,7 @@ export default function Select({
     <>
       <button
         ref={triggerRef}
+        aria-label={ariaLabel ? `${ariaLabel}: ${selected?.label ?? placeholder}` : undefined}
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={`flex items-center justify-between gap-2 text-left ${capitalize ? "capitalize" : ""} ${className}`}

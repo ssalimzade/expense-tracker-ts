@@ -86,6 +86,11 @@ describe("accountNeeds", () => {
 });
 
 describe("resolveDebit", () => {
+  it("uses this month's allocation when next month's Rent row is blank", () => {
+    const blank: RentData = { ...rent, months: { "2026-11": rent.months["2026-11"] } };
+    expect(resolveDebit(DEBITS[0], "2026-12", input({ rent: blank })).amount).toBe(132);
+  });
+
   it("falls back to this month's budget for next month's category debit", () => {
     expect(resolveDebit(DEBITS[1], "2026-12", input()).amount).toBe(13);
   });

@@ -25,7 +25,11 @@ export function usePreviousMonth(month: string | null) {
   const tx = useTransactions(prev);
   const budget = useBudget(prev);
   const archive = useArchive(prev || null);
-  if (!month || tx.isLoading || budget.isLoading || archive.isLoading || !tx.data) return undefined;
+  // undefined = still loading; null = settled without data (a failed request),
+  // so callers can stop waiting and run the check without the opening figure.
+  if (!month) return undefined;
+  if (tx.isLoading || budget.isLoading || archive.isLoading) return undefined;
+  if (!tx.data) return null;
   const rows = archive.isSuccess ? archive.data ?? [] : [];
   const spent = rows.length ? rows.reduce((s, r) => s + r["Spent (£)"], 0) : totalSpend(tx.data);
   return { remaining: budgetTotal(budget.data?.budgets) - spent, transactions: tx.data };
@@ -46,11 +50,12 @@ export function useCurrentParity() {
   const settings = useParitySettings();
   const prev = usePreviousMonth(month);
 
-  const ready = tx.data && budget.data && rent.data && balance.data && live.data;
-  if (!ready) return { month, loading: true as const };
+  const error = tx.error || budget.error || rent.error || balance.error || live.error;
+  const ready = tx.data && budget.data && rent.data && balance.data && live.data && prev !== undefined;
+  if (!ready) return { month, loading: true as const, error };
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { month: _m, ...values } = balance.data!;
+  void _m;
   const flexSpend = (synthetic.data ?? [])
     .filter((r) => r.month === month)
     .reduce((s, r) => s + Math.abs(r.amount), 0);
@@ -62,7 +67,7 @@ export function useCurrentParity() {
     spent: totalSpend(tx.data!),
     transactions: tx.data!,
     flexSpend,
-    prev,
+    prev: prev ?? undefined,
     carryInMoved: !!settings.data?.carry_in_moved[month],
   });
   return {

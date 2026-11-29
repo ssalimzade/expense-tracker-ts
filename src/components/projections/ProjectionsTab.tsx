@@ -16,6 +16,8 @@ import { currentNetMonthly } from "../../lib/remuneration";
 import ProjectionsTable from "./ProjectionsTable";
 import AccountsPlan from "./AccountsPlan";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
+import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
+import { TrendArt, IN_COLUMN } from "../HeroArt";
 
 // Plan is the year's cash flow; Accounts is where this month's money sits and
 // what each account must hold for its direct debits. Each is a page of its own.
@@ -23,8 +25,6 @@ const SECTIONS = [
   { value: "plan", label: "Plan" },
   { value: "accounts", label: "Accounts" },
 ] as const;
-import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
-import { TrendArt, IN_COLUMN } from "../HeroArt";
 
 const currentMonth = (() => {
   const d = new Date();

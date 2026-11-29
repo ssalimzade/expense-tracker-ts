@@ -9,7 +9,8 @@ import {
   parity,
   reviewRows,
   salaryCredits,
-  shortDate,
+  dayMonth,
+  signed,
   type ParityInputs,
 } from "./parity";
 
@@ -240,6 +241,16 @@ describe("reviewRows", () => {
   });
 });
 
-it("shortDate", () => {
-  expect(shortDate("2026-11-29T10:00:00")).toBe("29 Nov");
+it("dayMonth", () => {
+  expect(dayMonth("2026-11-29T10:00:00")).toBe("29 Nov");
+});
+
+it("signed uses the app's money format", () => {
+  expect(signed(4128)).toBe("+£4,128.00");
+  expect(signed(-6.5)).toBe("−£6.50");
+});
+
+it("keeps an early salary credit in the review list", () => {
+  const early = tx({ amount: 250, created: "2026-11-12T10:00:00", description: "BLOOM LP WAGES", category: "Uncategorized" });
+  expect(reviewRows(undefined, [early]).rows).toHaveLength(1);
 });

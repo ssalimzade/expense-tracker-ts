@@ -461,13 +461,18 @@ app.put("/balance/:month", async (c) => {
 
 // ── Parity & account planning ──────────────────────────────────────────────
 app.get("/parity-settings", async (c) => c.json(await loadParitySettings(sqlOf(c))));
-app.put("/parity-settings", async (c) =>
-  c.json(await saveParitySettings(sqlOf(c), await c.req.json())),
-);
+app.put("/parity-settings", async (c) => {
+  const body = await c.req.json().catch(() => undefined);
+  if (!body || typeof body !== "object") return c.json({ detail: "expected a JSON object" }, 400);
+  return c.json(await saveParitySettings(sqlOf(c), body));
+});
 app.get("/direct-debits", async (c) => c.json(await loadDirectDebits(sqlOf(c))));
-app.put("/direct-debits", async (c) =>
-  c.json(await saveDirectDebits(sqlOf(c), await c.req.json())),
-);
+app.put("/direct-debits", async (c) => {
+  // Malformed input must be refused, not sanitised into [] — that would wipe the list.
+  const body = await c.req.json().catch(() => undefined);
+  if (!Array.isArray(body)) return c.json({ detail: "expected a JSON array" }, 400);
+  return c.json(await saveDirectDebits(sqlOf(c), body));
+});
 
 // ── Planner ─────────────────────────────────────────────────────────────────
 app.get("/planner", async (c) => c.json(await kvGet(sqlOf(c), "planner_data", {})));

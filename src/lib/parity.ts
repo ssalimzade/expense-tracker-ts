@@ -4,6 +4,7 @@ import { RENT_UTILITY_CATEGORY } from "../types/categories";
 import { rentCell, rentContribution, rentIsPaid, rentMatch, rentShare } from "./rent";
 import { settlementsIn } from "./pots";
 import { addMonths } from "./savingsGoal";
+import { gbp, gbp0 } from "./format";
 
 /**
  * Budget ↔ Total Balance parity (BUSINESS_RULES.md).
@@ -199,10 +200,9 @@ const isFlexRepayment = (t: Transaction) =>
   t.source === "monzo" && t.amount < 0 && t.description.trim().toLowerCase() === "flex";
 
 const sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
-const gbp = (n: number) => `£${Math.abs(n).toFixed(2)}`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-11-29T…" → "29 Nov". */
-export const shortDate = (iso: string) => `${dayOf(iso)} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+export const dayMonth = (iso: string) => `${dayOf(iso)} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
 
 // ── Transactions worth a look ────────────────────────────────────────────────
 
@@ -226,6 +226,8 @@ export interface ReviewRow {
  * account, within three days) are dropped.
  */
 export function reviewRows(data: RentData | undefined, txs: Transaction[]) {
+  // Only the credits the salary cause counts; an early one stays visible here.
+  const salary = new Set(salaryCredits(txs));
   const matched = new Set<string>();
   for (const matches of Object.values(data?.reconciled ?? {}))
     for (const m of Object.values(matches)) if (m?.flag_id) matched.add(m.flag_id);
@@ -233,7 +235,7 @@ export function reviewRows(data: RentData | undefined, txs: Transaction[]) {
   const rows = txs.filter(
     (t) =>
       Math.abs(t.amount) >= 0.005 &&
-      !isSalary(t) &&
+      !salary.has(t) &&
       !isFlexRepayment(t) &&
       !matched.has(t.flag_id) &&
       (t.category === "Uncategorized" || t.category === RENT_UTILITY_CATEGORY),
@@ -385,7 +387,7 @@ export function parity(inp: ParityInputs): ParityResult {
     id: "salary",
     label: "Next month's salary",
     why: "Your pay lands before the month ends. It's next month's money, so this month's budget doesn't include it.",
-    lines: salary.map((t) => ({ label: `${t.description} · ${shortDate(t.created)}`, amount: t.amount })),
+    lines: salary.map((t) => ({ label: `${t.description} · ${dayMonth(t.created)}`, amount: t.amount })),
   });
 
   const flexPaid = -sum(inp.transactions.filter(isFlexRepayment));
@@ -421,5 +423,8 @@ export function parity(inp: ParityInputs): ParityResult {
   };
 }
 
-/** "+£6.51" / "−£12.00" — signed, for cause lines. */
-export const signed = (n: number) => `${n < 0 ? "−" : "+"}${gbp(n)}`;
+/** "+£6.51" / "−£4,128.00" — signed, for cause lines. */
+export const signed = (n: number) => `${n < 0 ? "−" : "+"}${gbp(Math.abs(n))}`;
+
+/** "+£7" — signed, whole pounds (rounded, not truncated). */
+export const signed0 = (n: number) => `${n < 0 ? "−" : "+"}${gbp0(Math.abs(n))}`;
