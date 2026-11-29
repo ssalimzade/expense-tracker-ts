@@ -50,11 +50,23 @@ one of the known causes of a difference.
 
 ## Salary and rent timing
 
-- Salary lands **before** the end of the month. For example, November's pay
-  arrived on 29 Nov. The days between payday and the 1st are when balances
-  jump, because the accounts already hold next month's money.
+- Salary is paid into **Monzo** as **"BLOOM LP WAGES"** (about £4,128 net),
+  landing between the 27th and the 30th, i.e. **before** the end of the
+  month. For example, November's pay arrived on 29 Nov. The days between
+  payday and the 1st are when balances jump, because the accounts already hold
+  next month's money.
 - Rent is paid **immediately** after salary lands, on the same day, for the
   coming month. Normally it never appears in Left to Pay.
+- Rent is **£1,900, paid in full by you. Nobody contributes towards it.** The
+  £200 contribution stored on January 2026 is a past exception, not the
+  arrangement.
+
+## Month-end leftover
+
+Whatever budget is left at the end of a month doesn't stay in the accounts. It
+goes to savings or investments, as planned in Projections. Until it has been
+moved, it is an explained (green) part of any difference: "last month's
+leftover, waiting to move".
 
 ## Direct debits
 
@@ -71,6 +83,9 @@ time to time, so this must be editable in the app, never hard-coded.
 
 Some direct debits, such as subscriptions, aren't Rent-tab bills. They must be
 addable, editable and deletable by hand.
+
+Rent and the bill pots (Water (Savings), Hot Water) are **not** direct debits.
+Rent is a manual payment on payday, and the pots are money you move yourself.
 
 ## Daily history
 
