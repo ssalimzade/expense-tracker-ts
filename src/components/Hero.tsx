@@ -69,7 +69,13 @@ export default function Hero({
           <p className="mt-1 text-4xl font-extrabold tabular-nums tracking-tight sm:text-5xl">{value}</p>
           {under && <div className="mt-2">{under}</div>}
           {fields.length > 0 && (
-            <div className={`mt-6 grid grid-cols-2 gap-4 ${fields.length >= 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+            <div
+              className={`mt-6 grid gap-4 ${
+                fields.length >= 5
+                  ? "grid-cols-3 sm:grid-cols-5"
+                  : `grid-cols-2 ${fields.length >= 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`
+              }`}
+            >
               {fields.map((f) => (
                 <HeroField key={f.label} {...f} />
               ))}

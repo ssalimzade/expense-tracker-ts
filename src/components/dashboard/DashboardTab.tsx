@@ -3,6 +3,8 @@ import { useTransactions } from "../../hooks/useTransactions";
 import { useBudget, useSaveBudget } from "../../hooks/useBudget";
 import { useArchive } from "../../hooks/useArchive";
 import { useSyntheticRepayments } from "../../hooks/useRepayments";
+import { useRent } from "../../hooks/useRent";
+import { rentMonthCost } from "../../lib/pots";
 import { spendByCategory, totalSpend } from "../../lib/spend";
 import type { BudgetMap } from "../../types/budget";
 import { MAIN_CATEGORIES } from "../../types/categories";
@@ -22,6 +24,7 @@ export default function DashboardTab({ month }: { month: string }) {
   // For past months, fetch the frozen archive snapshot instead of computing live.
   const archiveQuery = useArchive(isPastMonth ? month : null);
   const syntheticQuery = useSyntheticRepayments();
+  const rentQuery = useRent();
   const saveBudget = useSaveBudget(month);
 
   const [draft, setDraft] = useState<BudgetMap>({});
@@ -79,6 +82,7 @@ export default function DashboardTab({ month }: { month: string }) {
           <div className="mx-auto max-w-7xl space-y-5">
             <MetricsBar
               totalBudget={totalBudget}
+              totalCosts={rentQuery.data ? totalBudget + rentMonthCost(rentQuery.data, month) : undefined}
               totalSpent={totalSpentValue}
               month={month}
               renderChart={(className) => (
@@ -91,7 +95,15 @@ export default function DashboardTab({ month }: { month: string }) {
                 />
               )}
             />
-            <BalanceSection month={month} />
+            <BalanceSection
+              month={month}
+              figures={{
+                budget: totalBudget,
+                spent: totalSpentValue,
+                transactions,
+                flexSpend: repaymentsBaseline,
+              }}
+            />
             <BudgetSummaryTable
               draft={draft}
               spentByCategory={spent}

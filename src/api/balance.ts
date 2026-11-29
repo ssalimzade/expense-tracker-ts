@@ -26,7 +26,10 @@ export interface BalanceData {
  */
 export type AccountBalances = Partial<
   Record<"monzo" | "chase" | "santander" | "nationwide" | "amex" | "amex_pending", number>
->;
+> & {
+  /** "YYYY-MM-DD" each balance is valid for, by source. */
+  as_of?: Partial<Record<string, string>>;
+};
 
 export const fetchAccountBalances = () => api.get<AccountBalances>("/account-balances");
 

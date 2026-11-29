@@ -5,13 +5,15 @@ import { WalletArt, IN_COLUMN } from "../HeroArt";
 
 interface Props {
   totalBudget: number;
+  /** Budget + every Rent-tab bill for the month (rent included); absent while rent loads. */
+  totalCosts?: number;
   totalSpent: number;
   month: string;
   /** The pace chart: beside the figures on wide screens, under them on phones. */
   renderChart?: (className: string) => ReactNode;
 }
 
-export default function MetricsBar({ totalBudget, totalSpent, month, renderChart }: Props) {
+export default function MetricsBar({ totalBudget, totalCosts, totalSpent, month, renderChart }: Props) {
   const remaining = totalBudget - totalSpent;
   const pct = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
 
@@ -59,6 +61,7 @@ export default function MetricsBar({ totalBudget, totalSpent, month, renderChart
       fields={[
         { label: "Budget", value: gbp(totalBudget) },
         { label: remaining < 0 ? "Over budget" : "Remaining", value: gbp(Math.abs(remaining)), warn: remaining < 0 },
+        { label: "Total costs", value: totalCosts == null ? "—" : gbp(totalCosts), sub: "budget + bills" },
         ...(isCurrent
           ? [
               { label: "Days left", value: String(daysLeft), sub: `of ${daysInMonth}` },

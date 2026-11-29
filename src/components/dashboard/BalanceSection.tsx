@@ -10,11 +10,18 @@ import {
 import { createPortal } from "react-dom";
 import { useBalance, useSaveBalance, useAccountBalances } from "../../hooks/useBalance";
 import { useRent } from "../../hooks/useRent";
+import { useTransactions } from "../../hooks/useTransactions";
+import { useBudget } from "../../hooks/useBudget";
+import { useArchive } from "../../hooks/useArchive";
+import { useParitySettings, useSaveParitySettings } from "../../hooks/usePlan";
 import MoneyInput from "../MoneyInput";
+import ParityPanel from "./ParityPanel";
 import { gbp, gbp0, formatMonthLabel, toMonthKey } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
-import { settlementsIn } from "../../lib/pots";
-import { rentIsPaid, rentShare } from "../../lib/rent";
+import { diffInBills as diffInBillsFor, leftToPay as leftToPayFor, parity, shortDate, type DiffPart } from "../../lib/parity";
+import { totalSpend } from "../../lib/spend";
+import { MAIN_CATEGORIES } from "../../types/categories";
+import type { Transaction } from "../../types/transaction";
 import type { BalanceValues } from "../../api/balance";
 
 // Cards whose default value is the live account balance (updated daily).
@@ -30,7 +37,23 @@ function prevMonthKey(m: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-type DiffPart = { label: string; allocated: number; paid: number; diff: number };
+/**
+ * Last month's closing Remaining and its transactions — the opening figure of
+ * the parity check needs both. Past months read their frozen archive when one
+ * exists, exactly as the Budget tab does. Only fetched for the current month.
+ */
+function usePreviousMonth(month: string | null) {
+  const prev = month ? prevMonthKey(month) : "";
+  const tx = useTransactions(prev);
+  const budget = useBudget(prev);
+  const archive = useArchive(prev || null);
+  if (!month || tx.isLoading || budget.isLoading || archive.isLoading || !tx.data) return undefined;
+  const rows = archive.isSuccess ? archive.data ?? [] : [];
+  const spent = rows.length ? rows.reduce((s, r) => s + r["Spent (£)"], 0) : totalSpend(tx.data);
+  const budgets = budget.data?.budgets ?? {};
+  const total = MAIN_CATEGORIES.reduce((a, c) => a + (budgets[c] ?? 0), 0);
+  return { remaining: total - spent, transactions: tx.data };
+}
 
 /** Gap kept between the Diff-in-bills panel and the edges of the viewport. */
 const PANEL_MARGIN = 8;
@@ -341,11 +364,22 @@ function cardStyle(v: number, dashed = false) {
   };
 }
 
-export default function BalanceSection({ month }: { month: string }) {
+/** What the Budget tab already knows about the month, for the parity check. */
+export interface BudgetFigures {
+  budget: number;
+  spent: number;
+  transactions: Transaction[];
+  /** Synthetic Flex rows counted as spend this month (Σ |amount|). */
+  flexSpend: number;
+}
+
+export default function BalanceSection({ month, figures }: { month: string; figures: BudgetFigures }) {
   const query = useBalance(month);
   const rentQuery = useRent();
   const accountsQuery = useAccountBalances();
   const save = useSaveBalance(month);
+  const paritySettings = useParitySettings();
+  const saveParity = useSaveParitySettings();
   const [draft, setDraft] = useState<BalanceValues>(DEFAULTS);
 
   useEffect(() => {
@@ -359,6 +393,7 @@ export default function BalanceSection({ month }: { month: string }) {
   // Live balances only make sense for the month that is actually current — a
   // past month keeps whatever was recorded for it.
   const isCurrentMonth = month === toMonthKey(new Date());
+  const previous = usePreviousMonth(isCurrentMonth ? month : null);
   const live = accountsQuery.data ?? {};
   const autoValueFor = (key: AutoSource): number | undefined => {
     if (!isCurrentMonth) return undefined;
@@ -367,53 +402,9 @@ export default function BalanceSection({ month }: { month: string }) {
   };
 
   // Auto "diff in bills" = for every bill actually PAID this month, the gap
-  // between what was allocated in the rent tab and what was really paid.
-  // Bills reconcile to a rent row that can be a different month (e.g. energy is
-  // billed a month in arrears), so we group by the payment date, not the row.
-  const autoDiff = useMemo(() => {
-    const data = rentQuery.data;
-    const parts: { label: string; allocated: number; paid: number; diff: number }[] = [];
-    if (!data) return { total: 0, parts };
-    const reconciled = data.reconciled ?? {};
-    const months = data.months ?? {};
-    const labelOf: Record<string, string> = {};
-    for (const it of data.items ?? []) labelOf[it.key] = it.label;
-    let raw = 0;
-    const add = (key: string, allocated: number, paid: number, label?: string) => {
-      const diff = allocated - paid;
-      raw += diff;
-      // Only surface bills that actually differ; exact matches add nothing.
-      if (Math.abs(diff) >= 0.005) parts.push({ label: label ?? labelOf[key] ?? key, allocated, paid, diff });
-    };
-
-    for (const [rowMonth, matches] of Object.entries(reconciled)) {
-      for (const [key, m] of Object.entries(matches)) {
-        if (!m?.date || m.date.slice(0, 7) !== month) continue; // paid this month
-        add(key, months[rowMonth]?.[key]?.amount ?? 0, m.amount);
-      }
-    }
-
-    // Bills ticked by hand never reach `reconciled`, so read them off the rent
-    // rows too. There's no payment date to group by, so they count against the
-    // row's own month. A null paid_amount means "paid what was allocated", which
-    // nets to zero and drops out below.
-    for (const [key, item] of Object.entries(months[month] ?? {})) {
-      if (!item?.paid || reconciled[month]?.[key]) continue; // matched rows counted above
-      const allocated = item.amount ?? 0;
-      add(key, allocated, item.paid_amount ?? allocated);
-    }
-
-    // Paying a bill from a pot is the same shape: what the pot put towards it is
-    // what was allocated, the bill is what was actually paid. Settled, the pot
-    // puts in its whole balance and a surplus goes back to savings; paid in
-    // part, it puts in at most the bill, so only a shortfall shows.
-    for (const s of settlementsIn(data, month)) {
-      add(s.key, s.bill + s.diff, s.bill, `${s.label} (pot)`);
-    }
-
-    parts.sort((a, b) => a.label.localeCompare(b.label));
-    return { total: Math.round(raw), parts };
-  }, [rentQuery.data, month]);
+  // between what was allocated in the rent tab and what was really paid
+  // (`lib/parity.ts`, shared with the parity check).
+  const autoDiff = useMemo(() => diffInBillsFor(rentQuery.data, month), [rentQuery.data, month]);
   const autoDiffInBills = autoDiff.total;
 
   // Reported, never summed — see the Total Balance card below. With nothing
@@ -425,24 +416,7 @@ export default function BalanceSection({ month }: { month: string }) {
   // "Left to pay" = rent & utilities still outstanding for this month plus any
   // still owed from last month (mirrors the rent table's Total column "… left").
   // Shown as a negative because it reduces the money you actually have.
-  const leftToPay = useMemo(() => {
-    const data = rentQuery.data;
-    if (!data) return { current: 0, previous: 0, total: 0 };
-    const items = data.items ?? [];
-    // Your share, matching the rent table's "… left": a bill a flatmate part-
-    // covers only commits you to the net figure.
-    const outstandingFor = (m: string) => {
-      let sum = 0;
-      for (const it of items) {
-        if (rentIsPaid(data, m, it.key)) continue; // ticked OR matched
-        sum += rentShare(data, m, it.key);
-      }
-      return sum;
-    };
-    const current = outstandingFor(month);
-    const previous = outstandingFor(prevMonthKey(month));
-    return { current, previous, total: current + previous };
-  }, [rentQuery.data, month]);
+  const leftToPay = useMemo(() => leftToPayFor(rentQuery.data, month), [rentQuery.data, month]);
   const leftToPayValue = -leftToPay.total; // negative in the card
 
   // The AMEX balance counts charges the issuer has not posted yet, so the card
@@ -490,12 +464,44 @@ export default function BalanceSection({ month }: { month: string }) {
   // the liability £55 against £48.49 of cash, so the £6.51 underspend is in
   // this total the moment it happens. Adding the card on top counted it twice,
   // in both directions: a £10 overspend read as £20.
-  const totalBalance =
-    ITEMS.reduce(
-      (sum, { key }) => (key === "diff_in_bills" ? sum : sum + effectiveValue(key)),
-      0,
-    ) + leftToPayValue;
+  const accountsTotal = ITEMS.reduce(
+    (sum, { key }) => (key === "diff_in_bills" ? sum : sum + effectiveValue(key)),
+    0,
+  );
+  const totalBalance = accountsTotal + leftToPayValue;
   const totalStyle = cardStyle(totalBalance);
+
+  // Remaining should equal Total Balance (BUSINESS_RULES.md). Only the current
+  // month has live balances, so only it can be checked.
+  const carryInMoved = !!paritySettings.data?.carry_in_moved[month];
+  const parityResult =
+    isCurrentMonth && rentQuery.data && query.data
+      ? parity({
+          month,
+          rent: rentQuery.data,
+          accountsTotal,
+          budget: figures.budget,
+          spent: figures.spent,
+          transactions: figures.transactions,
+          flexSpend: figures.flexSpend,
+          prev: previous,
+          carryInMoved,
+        })
+      : undefined;
+  const toggleCarryIn = (moved: boolean) => {
+    const current = paritySettings.data?.carry_in_moved ?? {};
+    const { [month]: _drop, ...rest } = current;
+    saveParity.mutate({ carry_in_moved: moved ? { ...rest, [month]: true } : rest });
+  };
+  // A live figure more than two days old is called out — Nationwide stopped
+  // updating mid-migration, and a frozen balance skews the check silently.
+  const staleCutoff = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const stale: string[] = [];
+  for (const k of AUTO_SOURCES) {
+    const asOf = live.as_of?.[k];
+    if (draft[`${k}_manual`] || !asOf || asOf >= staleCutoff) continue;
+    stale.push(`${ITEMS.find((i) => i.key === k)?.label ?? k} ${shortDate(asOf)}`);
+  }
 
   const renderCard = ({ key, label }: (typeof ITEMS)[number]) => {
     const val = effectiveValue(key);
@@ -586,6 +592,14 @@ export default function BalanceSection({ month }: { month: string }) {
           </p>
         </div>
       </div>
+      {parityResult && (
+        <ParityPanel
+          result={parityResult}
+          carryInMoved={carryInMoved}
+          onToggleCarryIn={toggleCarryIn}
+          stale={stale}
+        />
+      )}
     </div>
   );
 }

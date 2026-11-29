@@ -34,6 +34,44 @@ If Remaining and Total Balance differ, the app must show it, never hide it.
 already accounts for it (`src/components/dashboard/BalanceSection.tsx`). It is
 one of the known causes of a difference.
 
+### How the check works
+
+The code is in `src/lib/parity.ts` and the panel sits under the balance cards.
+
+- **Difference** = Total Balance − Remaining. A positive difference means there
+  is more cash than the budget expects.
+- Anything under **£1** counts as rounding.
+- The check runs for the **current month only**. Past months keep stored
+  balances, so checking them would be meaningless.
+
+Known (green) causes:
+
+| Cause | Amount | Why it's a gap |
+|---|---|---|
+| Diff in bills | allocated − paid, for bills of this month or last month paid this month | Left to Pay drops by the allocation; the account drops by what was paid |
+| Bills paid ahead | −paid, for a later month's bill paid this month (rent on payday) | The cash has gone, but the bill isn't in Left to Pay yet |
+| Bills for earlier months | −paid, for a bill from before last month | Only the cash moved |
+| Next month's salary | + "BLOOM LP WAGES" credits dated the 15th or later | It's next month's money |
+| Flex repayments | Flex spend counted this month − Monzo "Flex" debits | Flex counts as spend on its schedule, not when it's repaid |
+| Brought into the month | last month's leftover + salary landed last month − this month's bills − this month's budget | Stays in the accounts until moved to savings or investments; the **Moved** tick clears it |
+
+Pot settlements are not a cause. Pot money isn't in these accounts.
+
+**Worth a look**: uncategorised rows, and Rent & Utilities rows the Rent tab
+didn't link. These are listed under the panel but not counted, because a
+transfer to savings and a forgotten purchase look the same. Transfers between
+your own accounts (same amount, opposite sign, different account, within 3
+days) cancel out and are hidden. The usual fix is to categorise a refund or
+payback into the category it offsets.
+
+Balances more than two days old are named in the panel, because a frozen feed
+skews the check.
+
+## Total costs
+
+Total costs = Budget + the Rent tab's own monthly total (`rentMonthCost`).
+That total includes rent and the pot set-asides, trued up for pot settlements.
+
 ## Accounts
 
 - **Marcus** (stored as `savings` in `balance_data`) is an interest-paying

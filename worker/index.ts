@@ -2,6 +2,12 @@ import { Hono } from "hono";
 import { getSql, type Env } from "../lib/db";
 import { kvGet, kvSet, kvKeysWithPrefix } from "../lib/kv";
 import {
+  loadDirectDebits,
+  loadParitySettings,
+  saveDirectDebits,
+  saveParitySettings,
+} from "../lib/accountsPlan";
+import {
   saveBudgetForMonth,
   loadRules,
   saveRules,
@@ -452,6 +458,16 @@ app.put("/balance/:month", async (c) => {
   const saved = await saveBalance(sqlOf(c), month, b);
   return c.json({ month, ...saved });
 });
+
+// ── Parity & account planning ──────────────────────────────────────────────
+app.get("/parity-settings", async (c) => c.json(await loadParitySettings(sqlOf(c))));
+app.put("/parity-settings", async (c) =>
+  c.json(await saveParitySettings(sqlOf(c), await c.req.json())),
+);
+app.get("/direct-debits", async (c) => c.json(await loadDirectDebits(sqlOf(c))));
+app.put("/direct-debits", async (c) =>
+  c.json(await saveDirectDebits(sqlOf(c), await c.req.json())),
+);
 
 // ── Planner ─────────────────────────────────────────────────────────────────
 app.get("/planner", async (c) => c.json(await kvGet(sqlOf(c), "planner_data", {})));

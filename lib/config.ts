@@ -445,12 +445,21 @@ async function pendingAmex(sql: Sql): Promise<number> {
  * that its balance settled long ago.
  */
 export async function loadAccountBalances(sql: Sql): Promise<Dict> {
-  const rows = (await sql`SELECT source, balance FROM account_balances`) as {
+  const rows = (await sql`SELECT source, balance, as_of FROM account_balances`) as {
     source: string;
     balance: number;
+    as_of?: string | Date | null;
   }[];
   const out: Dict = {};
-  for (const r of rows) out[r.source] = Number(r.balance ?? 0);
+  // The day each balance is valid for, so a feed that stopped updating can be
+  // called out instead of quietly skewing Total Balance. Kept under its own key
+  // so nothing that sums the numeric entries picks it up.
+  const asOf: Record<string, string> = {};
+  for (const r of rows) {
+    out[r.source] = Number(r.balance ?? 0);
+    if (r.as_of) asOf[r.source] = new Date(r.as_of).toISOString().slice(0, 10);
+  }
+  out.as_of = asOf;
   if ("amex" in out) {
     const pending = await pendingAmex(sql);
     out.amex = Math.round((out.amex + pending) * 100) / 100;
