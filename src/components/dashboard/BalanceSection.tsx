@@ -10,50 +10,20 @@ import {
 import { createPortal } from "react-dom";
 import { useBalance, useSaveBalance, useAccountBalances } from "../../hooks/useBalance";
 import { useRent } from "../../hooks/useRent";
-import { useTransactions } from "../../hooks/useTransactions";
-import { useBudget } from "../../hooks/useBudget";
-import { useArchive } from "../../hooks/useArchive";
 import { useParitySettings, useSaveParitySettings } from "../../hooks/usePlan";
+import { usePreviousMonth } from "../../hooks/useParityCheck";
 import MoneyInput from "../MoneyInput";
 import ParityPanel from "./ParityPanel";
 import { gbp, gbp0, formatMonthLabel, toMonthKey } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
 import { diffInBills as diffInBillsFor, leftToPay as leftToPayFor, parity, shortDate, type DiffPart } from "../../lib/parity";
-import { totalSpend } from "../../lib/spend";
-import { MAIN_CATEGORIES } from "../../types/categories";
+import { AUTO_SOURCES, isAutoSource, type AutoSource } from "../../lib/balances";
+import { addMonths } from "../../lib/savingsGoal";
 import type { Transaction } from "../../types/transaction";
 import type { BalanceValues } from "../../api/balance";
 
-// Cards whose default value is the live account balance (updated daily).
-const AUTO_SOURCES = ["monzo", "chase", "santander", "nationwide", "amex"] as const;
-type AutoSource = (typeof AUTO_SOURCES)[number];
-const isAutoSource = (k: string): k is AutoSource =>
-  (AUTO_SOURCES as readonly string[]).includes(k);
-
 /** "2026-07" → "2026-06". */
-function prevMonthKey(m: string): string {
-  const [y, mo] = m.split("-").map(Number);
-  const d = new Date(y, mo - 2, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
-/**
- * Last month's closing Remaining and its transactions — the opening figure of
- * the parity check needs both. Past months read their frozen archive when one
- * exists, exactly as the Budget tab does. Only fetched for the current month.
- */
-function usePreviousMonth(month: string | null) {
-  const prev = month ? prevMonthKey(month) : "";
-  const tx = useTransactions(prev);
-  const budget = useBudget(prev);
-  const archive = useArchive(prev || null);
-  if (!month || tx.isLoading || budget.isLoading || archive.isLoading || !tx.data) return undefined;
-  const rows = archive.isSuccess ? archive.data ?? [] : [];
-  const spent = rows.length ? rows.reduce((s, r) => s + r["Spent (£)"], 0) : totalSpend(tx.data);
-  const budgets = budget.data?.budgets ?? {};
-  const total = MAIN_CATEGORIES.reduce((a, c) => a + (budgets[c] ?? 0), 0);
-  return { remaining: total - spent, transactions: tx.data };
-}
+const prevMonthKey = (m: string) => addMonths(m, -1);
 
 /** Gap kept between the Diff-in-bills panel and the edges of the viewport. */
 const PANEL_MARGIN = 8;

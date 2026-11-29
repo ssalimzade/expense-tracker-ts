@@ -131,8 +131,27 @@ Rent is a manual payment on payday, and the pots are money you move yourself.
 - Category spend is **not** snapshotted, because it can always be recalculated
   from the stored transactions.
 
+### The Accounts view (Projections → Accounts)
+
+- **Do the balances cover it?** This shows accounts − bills still to pay −
+  budget left, which is the same difference the Budget tab checks. The view
+  only calls it "spare" when that difference is fully explained. If any of it
+  is unexplained, it says so and points to the Budget tab.
+- **What each account needs**: the unpaid direct debits due before the next
+  payday. Before salary lands, that's this month's. After it lands, next
+  month's are added too.
+- **Where a debit's amount comes from**: a Rent-tab bill (this follows the Rent
+  tab's amount and paid tick), a budget category (EE → Mobile), or a fixed
+  amount (subscriptions).
+- **When a debit counts as gone**: the Rent tab has it paid, or a debit this
+  month contains its "shows in the bank as" text as a whole word ("EE" never
+  matches "COFFEE"). A fixed debit with no text counts as gone once its day
+  passes.
+- The list is stored in `app_config.direct_debits` and starts from the table
+  above until it's first saved.
+
 ## Where things live
 
 - The planning features (whether the balances cover the month, and how much
-  each account needs for its direct debits) go in an existing tab (Projections
-  or Planner) as a sub-tab. There are already enough tabs, so no new ones.
+  each account needs for its direct debits) live in **Projections → Accounts**,
+  next to Projections → Plan. There are already enough tabs, so no new ones.

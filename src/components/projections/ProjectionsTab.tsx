@@ -14,6 +14,15 @@ import type { SavingsRow } from "../../types/savings";
 import { gbp0 } from "../../lib/format";
 import { currentNetMonthly } from "../../lib/remuneration";
 import ProjectionsTable from "./ProjectionsTable";
+import AccountsPlan from "./AccountsPlan";
+import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
+
+// Plan is the year's cash flow; Accounts is where this month's money sits and
+// what each account must hold for its direct debits. Each is a page of its own.
+const SECTIONS = [
+  { value: "plan", label: "Plan" },
+  { value: "accounts", label: "Accounts" },
+] as const;
 import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
 import { TrendArt, IN_COLUMN } from "../HeroArt";
 
@@ -40,6 +49,7 @@ export default function ProjectionsTab() {
 
   const currentYear = String(new Date().getFullYear());
   const [year, setYear] = useState(currentYear);
+  const section = usePhoneSection("projections-section", SECTIONS, true);
 
   const loading =
     projQuery.isLoading || savingsQuery.isLoading || remQuery.isLoading || rentQuery.isLoading || plannerQuery.isLoading;
@@ -213,12 +223,19 @@ export default function ProjectionsTab() {
               <div className="mt-6 border-t border-dashed border-white/25 pt-5 lg:hidden">{leftoverChart("h-24")}</div>
             </Hero>
 
-            <ProjectionsTable
-              rows={rows}
-              onProjectionField={(m, f, v) => saveProjectionField(m, f, v)}
-              onNotes={(m, v) => saveProjectionField(m, "notes", v)}
-              onAllocation={onAllocation}
-            />
+            <PhoneSectionTabs sections={SECTIONS} value={section.value} onChange={section.change} allWidths />
+
+            <div className={section.show("plan")}>
+              <ProjectionsTable
+                rows={rows}
+                onProjectionField={(m, f, v) => saveProjectionField(m, f, v)}
+                onNotes={(m, v) => saveProjectionField(m, "notes", v)}
+                onAllocation={onAllocation}
+              />
+            </div>
+
+            {/* Mounted only when shown: it pulls this month's transactions and balances. */}
+            {section.value === "accounts" && <AccountsPlan />}
           </div>
         );
       })()}
