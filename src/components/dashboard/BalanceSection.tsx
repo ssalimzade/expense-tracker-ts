@@ -269,7 +269,9 @@ type BalanceCardKey =
   | "diff_in_bills";
 
 const ITEMS: { key: BalanceCardKey; label: string }[] = [
-  { key: "savings", label: "Savings" },
+  // The Marcus interest account — an account like the rest, not the Savings
+  // tab's monthly ledger. Stored under `savings` for past months' data.
+  { key: "savings", label: "Marcus" },
   { key: "monzo", label: "Monzo" },
   { key: "chase", label: "Chase" },
   { key: "santander", label: "Santander" },
