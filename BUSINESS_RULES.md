@@ -198,8 +198,10 @@ balances; edits there are kept for that page only.
 as the Repayments tab lists them. Early paydowns already shrink that schedule,
 so nothing paid this month is credited against it again.
 
-**Two views per page**: the balances at the end of the month, and the plan for
-the 1st of the next one.
+**One table per page**: each account on one row, with its balance on the
+month's last day beside its planned balance on the 1st of the next, and the
+change between them. Both are editable. The Total row opens the breakdown of
+what leaves your accounts on payday.
 
 **The 1st** — what there is to spread = every account (AMEX owed counted out)
 [+ the salary, if it hasn't landed] − what leaves your accounts on payday and
