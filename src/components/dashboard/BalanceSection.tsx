@@ -527,9 +527,12 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Balances</p>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-extrabold tracking-tight text-gray-900 dark:text-white">Balances</h2>
+          <p className="text-xs text-gray-400">{captured ? "Frozen, bank updates won't change them" : isCurrentMonth ? "Live from your banks" : "As saved for the month"}</p>
+        </div>
         {captured ? (
           <span className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#8fae73] text-[10px] font-bold text-white" aria-hidden>

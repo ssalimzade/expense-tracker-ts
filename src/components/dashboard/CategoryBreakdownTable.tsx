@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { gbp0 as gbp } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
-import { catColor } from "../../lib/repayments";
 
 export interface BreakdownRow {
   category: string;
@@ -55,10 +54,7 @@ export default function CategoryBreakdownTable({
           {rows.map((row) => (
             <tr key={row.category} className="transition-colors hover:bg-gray-50 dark:hover:bg-white/[0.02]">
               <td className="py-2.5 pl-6">
-                <span className="flex items-center gap-2.5 font-medium text-gray-800 dark:text-gray-100">
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: catColor(row.category) }} />
-                  {row.category}
-                </span>
+                <span className="font-medium text-gray-800 dark:text-gray-100">{row.category}</span>
               </td>
               <td className={`${num} text-gray-900 dark:text-white`}>
                 {renderBudget ? renderBudget(row) : gbp(row.budget)}

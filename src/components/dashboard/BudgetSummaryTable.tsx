@@ -2,7 +2,7 @@ import type { BudgetMap } from "../../types/budget";
 import { gbp0 as gbp } from "../../lib/format";
 import { downloadCsv } from "../../lib/csv";
 import { MAIN_CATEGORIES } from "../../types/categories";
-import { Card, ExportCsvButton } from "../common";
+import { Card, ExportCsvButton, SectionHeading } from "../common";
 import CurrencyInput from "../CurrencyInput";
 import CategoryBreakdownTable, { usedBarColor } from "./CategoryBreakdownTable";
 import { STATUS } from "../../lib/chart";
@@ -30,19 +30,19 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
   return (
     // Title and Export above the card, like Balances and Capture above theirs,
     // so the section actions line up down the page.
-    <section className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Budget Breakdown</h2>
-        <div className="flex items-center gap-3">
-          {saving && (
-            <span className="flex items-center gap-1 text-xs text-gray-400">
+    <section className="space-y-3">
+      <SectionHeading
+        title="Budget Breakdown"
+        subtitle={
+          saving ? (
+            <span className="flex items-center gap-1">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-500" />
               Saving…
             </span>
-          )}
-          <ExportCsvButton onClick={exportCsv} tone="budget" />
-        </div>
-      </div>
+          ) : undefined
+        }
+        action={<ExportCsvButton onClick={exportCsv} tone="budget" />}
+      />
     <Card className="overflow-hidden !p-0">
       <CategoryBreakdownTable
         rows={MAIN_CATEGORIES.map((cat) => ({ category: cat, budget: draft[cat] ?? 0, spent: spentByCategory[cat] ?? 0 }))}

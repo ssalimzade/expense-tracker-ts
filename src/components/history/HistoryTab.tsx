@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useArchiveMonths, useArchive, useAllArchives } from "../../hooks/useArchive";
 import { recomputeArchive } from "../../api/archive";
-import { Card, QueryState } from "../common";
+import { Card, QueryState, SectionHeading } from "../common";
 import { gbp0 as gbp, formatMonthLabel } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
 import ChartLegend from "../ChartLegend";
@@ -166,7 +166,9 @@ export default function HistoryTab() {
 
             {/* Category table — same style as dashboard budget table */}
             {/* Mirrors the Budget tab's breakdown: title above the card. */}
-            <h2 className="-mb-3 text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Category Breakdown</h2>
+            <div className="-mb-2">
+              <SectionHeading title="Category Breakdown" />
+            </div>
             <Card className="overflow-hidden !p-0">
               <CategoryBreakdownTable
                 rows={rows.map((r) => ({ category: r.Category, budget: r["Budget (£)"], spent: r["Spent (£)"] }))}

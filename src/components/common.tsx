@@ -24,6 +24,30 @@ export function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * A section's heading above its card, in the Planner's "The plan" style: a bold
+ * title with a short line under it, and the section's action on the right.
+ */
+export function SectionHeading({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 className="text-lg font-extrabold tracking-tight text-gray-900 dark:text-white">{title}</h2>
+        {subtitle && <p className="text-xs text-gray-400">{subtitle}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
 export function QueryState({
   isLoading,
   error,
