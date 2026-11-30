@@ -43,6 +43,8 @@ export interface PaydayEdits {
   targets?: Record<string, number>;
   /** account key → a note for the month. */
   notes?: Record<string, string>;
+  /** account key → the sum its balance for the 1st was typed as ("600-15.5+99"). */
+  formulas?: Record<string, string>;
 }
 
 const FLAG_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -100,6 +102,14 @@ export function sanitizeParitySettings(raw: unknown): ParitySettings {
           if (ACCOUNT_RE.test(k) && t) notes[k] = t;
         }
         if (Object.keys(notes).length) out.notes = notes;
+      }
+      if (e.formulas && typeof e.formulas === "object") {
+        const formulas: Record<string, string> = {};
+        for (const [k, v] of Object.entries(e.formulas as Dict).slice(0, 20)) {
+          const t = typeof v === "string" ? v.trim() : "";
+          if (ACCOUNT_RE.test(k) && /^[0-9.+\-*/()£, −–×÷]{1,120}$/.test(t)) formulas[k] = t;
+        }
+        if (Object.keys(formulas).length) out.formulas = formulas;
       }
       if (Object.keys(out).length) paydayEdits[m] = out;
     }

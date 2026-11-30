@@ -220,7 +220,7 @@ debit − the rest of this month's budget.
 
 Stored in `app_config.parity_settings`: ticks per salary month in `payday`;
 the page list in `paydayMonths`; and per salary month in `paydayEdits`, the
-balances typed in for the 1st (`targets`, £0 when absent), a note per account (`notes`) and typed-over balances for a page
+balances typed in for the 1st (`targets`, £0 when absent), a note per account (`notes`), and the sum a balance for the 1st was typed as (`formulas`, e.g. `600-15.5+99`; shown on hover) and typed-over balances for a page
 still to come (`balances`).
 
 ### Direct debits in the app

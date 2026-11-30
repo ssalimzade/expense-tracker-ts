@@ -18,6 +18,7 @@ export interface PaydayEdits {
   balances?: Record<string, number>;
   targets?: Record<string, number>;
   notes?: Record<string, string>;
+  formulas?: Record<string, string>;
 }
 
 export type DebitSource =

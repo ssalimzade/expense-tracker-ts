@@ -18,10 +18,11 @@ import { flexDueIn, flexSchedule } from "../../lib/repayments";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { totalSpend } from "../../lib/spend";
 import { addMonths } from "../../lib/savingsGoal";
-import { gbp0, londonToday } from "../../lib/format";
+import { gbp, gbp0, londonToday } from "../../lib/format";
 import { MAIN_CATEGORIES } from "../../types/categories";
 import { QueryState } from "../common";
 import MoneyInput from "../MoneyInput";
+import { evaluate, isSum, pretty } from "../../lib/formula";
 import { cardStyle } from "../dashboard/BalanceSection";
 import DebitsEditor from "./DebitsEditor";
 
@@ -52,6 +53,70 @@ const signed = (n: number) => {
   const r = Math.round(n);
   return `${r < 0 ? "−" : ""}${gbp0(Math.abs(r))}`;
 };
+
+/**
+ * A money box that takes a sum: "600-15.5+99" shows as £684, the sum on
+ * hover (and back in the box to edit). An empty box clears it.
+ */
+function SumInput({
+  value,
+  formula,
+  onCommit,
+  label,
+  className = "",
+}: {
+  value: number;
+  formula?: string;
+  onCommit: (value: number | null, formula: string | null) => void;
+  label: string;
+  className?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const [bad, setBad] = useState(false);
+  const shown = signed(value);
+  return (
+    <span className="relative block">
+      <input
+        type="text"
+        inputMode="text"
+        aria-label={label}
+        title={formula ? `${pretty(formula)} = ${gbp(value)}` : undefined}
+        value={editing ? text : shown}
+        onFocus={() => {
+          setEditing(true);
+          setBad(false);
+          setText(formula ?? (value ? String(value) : ""));
+        }}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => {
+          setEditing(false);
+          const t = text.trim();
+          if (t === (formula ?? (value ? String(value) : ""))) return;
+          if (!t) return onCommit(null, null);
+          const v = evaluate(t);
+          if (v == null) return setBad(true);
+          onCommit(v, isSum(t) ? t : null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setText(formula ?? (value ? String(value) : ""));
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        className={`w-full px-2 py-1 text-sm tabular-nums outline-none ${formula && !editing ? "underline decoration-dotted decoration-gray-400 underline-offset-4" : ""} ${
+          bad ? "ring-[#c9584f]" : ""
+        } ${className}`}
+      />
+      {formula && !editing && (
+        <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] italic text-gray-400" aria-hidden>
+          ƒ
+        </span>
+      )}
+    </span>
+  );
+}
 
 /** A one-line note, saved when you leave the box. */
 function NoteInput({ value, onCommit, label, className = "" }: { value: string; onCommit: (t: string) => void; label: string; className?: string }) {
@@ -366,7 +431,27 @@ function PaydayMonth({
       if (Object.keys(map).length) e[kind] = map as PaydayEdits[K];
       else delete e[kind];
       const all = { ...s.paydayEdits };
-      if (e.balances || e.targets || e.notes) all[target] = e;
+      if (Object.keys(e).length) all[target] = e;
+      else delete all[target];
+      return { ...s, paydayEdits: all };
+    });
+
+  /** The balance for the 1st, and the sum it was typed as, saved together. */
+  const setPlan = (k: string, v: number | null, f: string | null) =>
+    update((s) => {
+      const e: PaydayEdits = { ...(s.paydayEdits[target] ?? {}) };
+      const targets = { ...(e.targets ?? {}) };
+      const formulas = { ...(e.formulas ?? {}) };
+      if (v == null) delete targets[k];
+      else targets[k] = v;
+      if (f == null) delete formulas[k];
+      else formulas[k] = f;
+      e.targets = Object.keys(targets).length ? targets : undefined;
+      e.formulas = Object.keys(formulas).length ? formulas : undefined;
+      if (!e.targets) delete e.targets;
+      if (!e.formulas) delete e.formulas;
+      const all = { ...s.paydayEdits };
+      if (Object.keys(e).length) all[target] = e;
       else delete all[target];
       return { ...s, paydayEdits: all };
     });
@@ -452,13 +537,13 @@ function PaydayMonth({
                         ariaLabel={`${a.label} on ${endLabel}`}
                         className={`${INPUT} ${typed ? "ring-[#d9a86a]/60" : "ring-gray-200 dark:ring-gray-700"} ${a.now < -0.5 ? BAD : ""}`}
                       />
-                      <MoneyInput
+                      <SumInput
                         value={a.plan}
+                        formula={edits.formulas?.[k]}
                         // £0 is the default, so clearing the box is the same as never typing one.
-                        onCommit={(v) => edit("targets", k, v === 0 ? null : v)}
-                        allowNegative
-                        ariaLabel={`${a.label} on ${onLabel}`}
-                        className={`${INPUT} ring-gray-200 dark:ring-gray-700 ${short ? BAD : ""}`}
+                        onCommit={(v, f) => setPlan(k, v === 0 ? null : v, v === 0 ? null : f)}
+                        label={`${a.label} on ${onLabel}`}
+                        className={`${INPUT} ring-gray-200 dark:ring-gray-700 ${short ? BAD : "text-gray-900 dark:text-white"}`}
                       />
                       <NoteInput
                         value={edits.notes?.[k] ?? ""}
