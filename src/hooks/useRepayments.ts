@@ -9,8 +9,47 @@ import {
   deleteSyntheticRepayments,
   fetchRepaymentCategories,
   addRepaymentCategory,
+  fetchRepaymentTicks,
+  saveRepaymentTicks,
+  type RepaymentTicks,
 } from "../api/repayments";
 import type { RepaymentUpdate } from "../types/repayment";
+
+const TICKS_KEY = ["repayment-ticks"];
+
+export function useRepaymentTicks() {
+  return useQuery({ queryKey: TICKS_KEY, queryFn: fetchRepaymentTicks });
+}
+
+/**
+ * Tick or untick one split on a due date. Applied to the cached blob first so
+ * quick taps all land; saves run one at a time, each sending the latest blob.
+ */
+export function useToggleRepaymentTick() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (_v: { date: string; key: string }) => {
+      const latest = qc.getQueryData<RepaymentTicks>(TICKS_KEY);
+      if (!latest) throw new Error("Ticks not loaded");
+      return saveRepaymentTicks(latest);
+    },
+    scope: { id: "repayment-ticks" },
+    onMutate: async ({ date, key }) => {
+      await qc.cancelQueries({ queryKey: TICKS_KEY });
+      const prev = qc.getQueryData<RepaymentTicks>(TICKS_KEY);
+      // Never write on top of ticks that haven't loaded — it would wipe them.
+      if (!prev) return;
+      const on = prev[date] ?? [];
+      const nextForDate = on.includes(key) ? on.filter((k) => k !== key) : [...on, key];
+      const next = { ...prev };
+      if (nextForDate.length) next[date] = nextForDate;
+      else delete next[date];
+      qc.setQueryData(TICKS_KEY, next);
+    },
+    meta: { error: "Couldn't save tick" },
+    onSettled: () => qc.invalidateQueries({ queryKey: TICKS_KEY }),
+  });
+}
 
 export function useRepayments() {
   return useQuery({

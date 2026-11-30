@@ -24,5 +24,12 @@ export const saveRepayment = (update: RepaymentUpdate) =>
 export const deleteRepayment = (id: string) =>
   api.del(`/repayments/${id}`);
 
+/** Due-date popup ticks: due date → `<repayment id>:<split>` keys. Mirrors `lib/repaymentTicks.ts`. */
+export type RepaymentTicks = Record<string, string[]>;
+
+export const fetchRepaymentTicks = () => api.get<RepaymentTicks>("/repayment-ticks");
+
+export const saveRepaymentTicks = (t: RepaymentTicks) => api.put<RepaymentTicks>("/repayment-ticks", t);
+
 export const restoreRepayment = (id: string) =>
   api.post(`/repayments/${id}/restore`, {});

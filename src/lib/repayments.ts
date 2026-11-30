@@ -136,6 +136,8 @@ export function dailyUpcoming(repayments: Repayment[], visibleMonths: string[]):
 
 export interface DueItem {
   id: string;
+  /** Which of the repayment's three splits this is (1–3). */
+  split: 1 | 2 | 3;
   description: string;
   category: string;
   amount: number; // positive
@@ -145,11 +147,12 @@ export interface DueItem {
 export function repaymentsOnDate(repayments: Repayment[], date: string): DueItem[] {
   const items: DueItem[] = [];
   for (const r of repayments) {
-    for (const s of splitsOf(r)) {
+    for (const [i, s] of splitsOf(r).entries()) {
       if (!s.date || !s.amount) continue;
       if (s.date.slice(0, 10) !== date) continue;
       items.push({
         id: r.id,
+        split: (i + 1) as 1 | 2 | 3,
         description: r.description,
         category: r.category || "Other",
         amount: Math.abs(s.amount),

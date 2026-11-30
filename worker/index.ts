@@ -7,6 +7,7 @@ import {
   saveDirectDebits,
   saveParitySettings,
 } from "../lib/accountsPlan";
+import { loadRepaymentTicks, saveRepaymentTicks } from "../lib/repaymentTicks";
 import {
   saveBudgetForMonth,
   loadRules,
@@ -480,6 +481,12 @@ app.put("/direct-debits", async (c) => {
   const body = await c.req.json().catch(() => undefined);
   if (!Array.isArray(body)) return c.json({ detail: "expected a JSON array" }, 400);
   return c.json(await saveDirectDebits(sqlOf(c), body));
+});
+app.get("/repayment-ticks", async (c) => c.json(await loadRepaymentTicks(sqlOf(c))));
+app.put("/repayment-ticks", async (c) => {
+  const body = await c.req.json().catch(() => undefined);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ detail: "expected a JSON object" }, 400);
+  return c.json(await saveRepaymentTicks(sqlOf(c), body));
 });
 
 // ── Planner ─────────────────────────────────────────────────────────────────

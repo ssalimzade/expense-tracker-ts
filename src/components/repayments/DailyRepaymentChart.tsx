@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Repayment } from "../../types/repayment";
 import { dailyUpcoming, dailyUpcomingCats, repaymentsOnDate, catColor } from "../../lib/repayments";
 import { gbp } from "../../lib/format";
+import { useRepaymentTicks, useToggleRepaymentTick } from "../../hooks/useRepayments";
 import ChartLegend from "../ChartLegend";
 import { Card } from "../common";
 
@@ -24,15 +25,11 @@ export default function DailyRepaymentChart({ repayments, visibleMonths }: Props
   const dueItems = selected ? repaymentsOnDate(repayments, selected) : [];
   const dueTotal = dueItems.reduce((s, i) => s + i.amount, 0);
 
-  // Ephemeral "ticked" rows in the popup — visual scratchpad, not persisted.
-  const [tickedItems, setTickedItems] = useState<Set<string>>(new Set());
-  const toggleItem = (key: string) =>
-    setTickedItems((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  // Ticked rows in the popup, saved per due date (and synced across devices).
+  const ticks = useRepaymentTicks();
+  const toggleTick = useToggleRepaymentTick();
+  const tickedItems = new Set(selected ? ticks.data?.[selected] ?? [] : []);
+  const toggleItem = (key: string) => selected && ticks.data && toggleTick.mutate({ date: selected, key });
 
   if (raw.length === 0) {
     return (
@@ -136,8 +133,8 @@ export default function DailyRepaymentChart({ repayments, visibleMonths }: Props
             </div>
 
             <ul className="max-h-80 divide-y divide-gray-50 overflow-y-auto dark:divide-gray-800/60">
-              {dueItems.map((item, i) => {
-                const key = `${item.id}-${i}`;
+              {dueItems.map((item) => {
+                const key = `${item.id}:${item.split}`;
                 const isTicked = tickedItems.has(key);
                 return (
                   <li
