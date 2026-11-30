@@ -228,7 +228,8 @@ export default function DebitsEditor({
         </div>
       )}
       <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-        {debits.map((d) =>
+        {/* In the order they're taken: 1st, then 14th, then 28th; no day last. */}
+        {[...debits].sort((a, b) => (a.day ?? 99) - (b.day ?? 99)).map((d) =>
           editing === d.id ? (
             <li key={d.id}>
               <DebitForm
