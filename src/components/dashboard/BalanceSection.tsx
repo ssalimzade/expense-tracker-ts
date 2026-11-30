@@ -10,22 +10,11 @@ import {
 import { createPortal } from "react-dom";
 import { useBalance, useSaveBalance, useAccountBalances } from "../../hooks/useBalance";
 import { useRent } from "../../hooks/useRent";
-import { useParitySettings, useUpdateParitySettings } from "../../hooks/usePlan";
-import { useFlexSchedule, useOpeningBalances, usePreviousMonth } from "../../hooks/useParityCheck";
-import { useSetCategory } from "../../hooks/useTransactions";
 import MoneyInput from "../MoneyInput";
-import ParityPanel from "./ParityPanel";
 import { gbp, gbp0, formatMonthLabel, toMonthKey } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
-import {
-  diffInBills as diffInBillsFor,
-  leftToPay as leftToPayFor,
-  parity,
-  type DiffPart,
-  type ParityLabel,
-  type SortRow,
-} from "../../lib/parity";
-import { balanceWarnings, effectiveBalance, isAutoSource } from "../../lib/balances";
+import { diffInBills as diffInBillsFor, leftToPay as leftToPayFor, type DiffPart } from "../../lib/parity";
+import { ACCOUNT_KEYS, effectiveBalance, isAutoSource } from "../../lib/balances";
 import { addMonths } from "../../lib/savingsGoal";
 import type { Transaction } from "../../types/transaction";
 import type { BalanceValues } from "../../api/balance";
@@ -295,6 +284,7 @@ const DEFAULTS: BalanceValues = {
   santander_manual: false,
   lloyds_manual: false,
   amex_manual: false,
+  captured_at: null,
 };
 
 // The accent bar along the top of a card. Solid on the balances that make up
@@ -351,16 +341,42 @@ export interface BudgetFigures {
   flexSpend: number;
 }
 
-const EMPTY_LABELS: Record<string, ParityLabel> = {};
+/**
+ * Remaining against Total Balance: they should be equal. Just the verdict —
+ * matched, or by how much the accounts hold more or less.
+ */
+function ParityCheck({ gap }: { gap: number }) {
+  const ok = gap === 0;
+  return (
+    <div
+      className={`flex items-center gap-3 rounded-2xl px-4 py-3 ring-1 ${
+        ok ? "bg-[#8fae73]/10 ring-[#8fae73]/40" : "bg-[#d9a86a]/10 ring-[#d9a86a]/40"
+      }`}
+    >
+      <span
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${ok ? "bg-[#8fae73]" : "bg-[#d9a86a]"}`}
+        aria-hidden
+      >
+        {ok ? "✓" : "!"}
+      </span>
+      <p className={`min-w-0 flex-1 text-sm font-semibold ${ok ? "text-[#5d7a45] dark:text-[#a9c48f]" : "text-[#8a5a1c] dark:text-[#e8c38f]"}`}>
+        {ok ? "Accounts match the budget" : `Accounts hold ${gap > 0 ? "more" : "less"} than the budget`}
+      </p>
+      {!ok && (
+        <span className="shrink-0 text-lg font-extrabold tabular-nums text-[#8a5a1c] dark:text-[#e8c38f]">
+          {gap > 0 ? "+" : "−"}
+          {gbp0(Math.abs(gap))}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function BalanceSection({ month, figures }: { month: string; figures: BudgetFigures }) {
   const query = useBalance(month);
   const rentQuery = useRent();
   const accountsQuery = useAccountBalances();
   const save = useSaveBalance(month);
-  const paritySettings = useParitySettings();
-  const updateParity = useUpdateParitySettings();
-  const setCategory = useSetCategory(month);
   const [draft, setDraft] = useState<BalanceValues>(DEFAULTS);
   // Which month the draft holds. Until it matches, the draft is DEFAULTS (or the
   // last month's figures), and the parity check must not read it.
@@ -378,9 +394,6 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   // Live balances only make sense for the month that is actually current — a
   // past month keeps whatever was recorded for it.
   const isCurrentMonth = month === toMonthKey(new Date());
-  const previous = usePreviousMonth(isCurrentMonth ? month : null);
-  const opening = useOpeningBalances(isCurrentMonth ? month : null);
-  const flexSchedule = useFlexSchedule(isCurrentMonth ? month : null);
   const live = accountsQuery.data ?? {};
 
   // Auto "diff in bills" = for every bill actually PAID this month, the gap
@@ -431,6 +444,26 @@ export default function BalanceSection({ month, figures }: { month: string; figu
     save.mutate(next);
   }
 
+  // Capture freezes the month: every card's figure right now is saved, and from
+  // then on the cards show it rather than the live feed — so next month, this
+  // one still reads as it ended. Recapturing takes the live figures again.
+  const captured = draft.captured_at ?? null;
+  const capture = () => {
+    const unfrozen = { ...draft, captured_at: null };
+    const next: BalanceValues = { ...draft, captured_at: new Date().toISOString() };
+    for (const k of ACCOUNT_KEYS) next[k] = Math.round(effectiveBalance(k, unfrozen, live, isCurrentMonth) * 100) / 100;
+    setDraft(next);
+    save.mutate(next);
+  };
+  const release = () => {
+    const next: BalanceValues = { ...draft, captured_at: null };
+    setDraft(next);
+    save.mutate(next);
+  };
+  const capturedLabel = captured
+    ? new Date(captured).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })
+    : "";
+
   // Diff in bills is deliberately left out. Paying a bill already settles the
   // whole allocated row out of "Left to pay" while only the amount actually
   // paid leaves the account — a £55 allocation settled by a £48.49 bill drops
@@ -441,50 +474,16 @@ export default function BalanceSection({ month, figures }: { month: string; figu
     (sum, { key }) => (key === "diff_in_bills" ? sum : sum + effectiveValue(key)),
     0,
   );
-  const totalBalance = accountsTotal + leftToPayValue;
+  // Whole pounds, so pennies either side of zero never show as "−£0".
+  const totalBalance = Math.round(accountsTotal + leftToPayValue) || 0;
   const totalStyle = cardStyle(totalBalance);
 
   // Remaining should equal Total Balance (BUSINESS_RULES.md). Only the current
-  // month has live balances, so only it can be checked.
-  // Wait for every input: a check run on half-loaded figures (Marcus still 0,
-  // last month not in yet) would flash a false orange.
-  const parityReady =
-    isCurrentMonth &&
-    !!rentQuery.data &&
-    draftMonth === month &&
-    !!accountsQuery.data &&
-    previous !== undefined &&
-    opening !== undefined &&
-    flexSchedule !== undefined &&
-    !paritySettings.isLoading;
-  const parityResult =
-    parityReady && rentQuery.data
-      ? parity({
-          month,
-          rent: rentQuery.data,
-          accountsTotal,
-          budget: figures.budget,
-          spent: figures.spent,
-          transactions: figures.transactions,
-          flex: { counted: figures.flexSpend, scheduled: flexSchedule?.all ?? 0 },
-          opening: opening ?? undefined,
-          prev: previous ?? undefined,
-          labels: paritySettings.data?.labels ?? EMPTY_LABELS,
-        })
-      : undefined;
-  const sortAs = (flagId: string, l: ParityLabel | null) =>
-    updateParity.mutate((s) => {
-      const { [flagId]: _drop, ...rest } = s.labels;
-      void _drop;
-      return { ...s, labels: l ? { ...rest, [flagId]: l } : rest };
-    });
-  // A refund or a forgotten purchase goes into the budget itself: this row only,
-  // no merchant rule — one payback from a friend says nothing about the next.
-  const categorise = (row: SortRow, subcategory: string) =>
-    setCategory.mutate({ flagId: row.flagId, description: row.description, subcategory, oneTime: true });
-  // Called out in the check: a stale feed or a typed-in figure the bank no
-  // longer agrees with skews it silently.
-  const stale = balanceWarnings(draft, live);
+  // month has live balances, so only it can be checked — and only once its
+  // own figures are in, so a half-loaded card never flashes a false gap.
+  const parityReady = isCurrentMonth && !!rentQuery.data && draftMonth === month && !!accountsQuery.data;
+  const remaining = figures.budget - figures.spent;
+  const parityGap = Math.round(totalBalance - remaining);
 
   const renderCard = ({ key, label }: (typeof ITEMS)[number]) => {
     const val = effectiveValue(key);
@@ -528,7 +527,50 @@ export default function BalanceSection({ month, figures }: { month: string; figu
 
   return (
     <div className="space-y-2">
-      <p className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Balances</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Balances</p>
+        {captured ? (
+          <span className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
+            <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
+              <path d="M5 1.75A.75.75 0 0 1 5.75 1h4.5a.75.75 0 0 1 0 1.5H10v3.19l2.28 2.28a.75.75 0 0 1-.53 1.28H8.75v4.5a.75.75 0 0 1-1.5 0v-4.5H4.25a.75.75 0 0 1-.53-1.28L6 5.69V2.5h-.25A.75.75 0 0 1 5 1.75Z" />
+            </svg>
+            Captured {capturedLabel}
+            {isCurrentMonth && (
+              <button
+                type="button"
+                onClick={capture}
+                disabled={save.isPending}
+                className="rounded-full px-2 py-0.5 text-gray-500 hover:bg-black/5 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
+              >
+                Recapture
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={release}
+              disabled={save.isPending}
+              className="rounded-full px-2 py-0.5 text-gray-500 hover:bg-black/5 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
+            >
+              Unfreeze
+            </button>
+          </span>
+        ) : (
+          isCurrentMonth && (
+            <button
+              type="button"
+              onClick={capture}
+              disabled={save.isPending || draftMonth !== month || !accountsQuery.data}
+              title="Save every balance as it is now, so the bank's later figures never change this month"
+              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-3 py-1 text-xs font-semibold text-white hover:bg-gray-700 disabled:opacity-50 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+            >
+              <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
+                <path d="M5 1.75A.75.75 0 0 1 5.75 1h4.5a.75.75 0 0 1 0 1.5H10v3.19l2.28 2.28a.75.75 0 0 1-.53 1.28H8.75v4.5a.75.75 0 0 1-1.5 0v-4.5H4.25a.75.75 0 0 1-.53-1.28L6 5.69V2.5h-.25A.75.75 0 0 1 5 1.75Z" />
+              </svg>
+              Capture balances
+            </button>
+          )
+        )}
+      </div>
       {/* Three across until the six accounts fit on one row; the summary row —
           Left to Pay, Diff in bills, Total Balance — always sits beneath them. */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
@@ -575,15 +617,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
           </p>
         </div>
       </div>
-      {parityResult && (
-        <ParityPanel
-          result={parityResult}
-          stale={stale}
-          onLabel={sortAs}
-          onCategorise={categorise}
-          canEdit={paritySettings.isSuccess}
-        />
-      )}
+      {parityReady && <ParityCheck gap={parityGap} />}
     </div>
   );
 }

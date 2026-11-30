@@ -87,6 +87,7 @@ const BALANCE_DEFAULTS = {
   santander_manual: false,
   lloyds_manual: false,
   amex_manual: false,
+  captured_at: null as string | null,
 };
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const MAIN_CATEGORIES = [

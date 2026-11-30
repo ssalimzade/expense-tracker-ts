@@ -30,6 +30,8 @@ export function effectiveBalance(
   live: AccountBalances,
   isCurrentMonth: boolean,
 ): number {
+  // Captured balances are fixed: whatever was saved, whatever the bank says now.
+  if (values.captured_at) return values[key] ?? 0;
   if (isAutoSource(key) && isCurrentMonth && !values[`${key}_manual`]) {
     const v = live[key];
     if (typeof v === "number") return v;

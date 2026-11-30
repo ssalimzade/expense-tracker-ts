@@ -15,6 +15,8 @@ export interface BalanceData {
   santander_manual: boolean;
   lloyds_manual: boolean;
   amex_manual: boolean;
+  /** ISO time the month's balances were captured; null while they follow the bank. */
+  captured_at?: string | null;
 }
 
 /**

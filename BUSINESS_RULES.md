@@ -226,6 +226,18 @@ the page list in `paydayMonths`; and per salary month in `paydayEdits`, the
 balances typed in for the 1st (`targets`, £0 when absent), a note per account (`notes`), and the sum a balance for the 1st was typed as (`formulas`, e.g. `600-15.5+99`; shown on hover) and typed-over balances for a page
 still to come (`balances`).
 
+### Capturing a month's balances
+
+The Budget tab's **Capture balances** button saves every card as it stands
+(bank figures, typed-in ones and Marcus) with the time (`captured_at` in that
+month's `balance_data`). From then on the month shows those figures, never the
+live feed — so it still reads as it ended once the next month starts.
+**Recapture** takes the live figures again; **Unfreeze** goes back to
+following the bank. The Payday page's last-day column shows captured figures too.
+
+The Budget tab's check is just the verdict: Remaining against Total Balance —
+"Accounts match the budget", or by how much they hold more or less.
+
 ### Direct debits in the app
 
 - **Where a debit's amount comes from**: a Rent-tab bill (this follows the Rent

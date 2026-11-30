@@ -399,6 +399,10 @@ export async function saveBalance(sql: Sql, month: string, values: Dict) {
   for (const k of BALANCE_KEYS) {
     saved[k] = k.endsWith("_manual") ? Boolean(values[k]) : values[k] ?? 0;
   }
+  // When the month's balances were captured: from then on they are what was
+  // saved, never the live feed. Null (or anything odd) means not captured.
+  const at = values.captured_at;
+  saved.captured_at = typeof at === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z?$/.test(at) ? at : null;
   all[month] = saved;
   await kvSet(sql, "balance_data", all);
   return saved;

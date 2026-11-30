@@ -353,9 +353,12 @@ function PaydayMonth({
     return typeof v === "number" ? v : undefined;
   };
   /** Typed over the bank's figure, on the Budget tab's cards or this page's. */
+  // Captured on the Budget tab: the month is fixed at what was saved.
+  const captured = shared && !!values.captured_at;
   const typedIn = (k: AccountKey) =>
-    isAutoSource(k) && (shared ? !!values[`${k}_manual`] : edits.balances?.[k] != null);
+    !captured && isAutoSource(k) && (shared ? !!values[`${k}_manual`] : edits.balances?.[k] != null);
   const shown = (k: AccountKey): number => {
+    if (captured) return values[k] ?? 0;
     if (!isAutoSource(k)) return shared ? values.savings ?? 0 : edits.balances?.[k] ?? values.savings ?? 0;
     if (typedIn(k)) return shared ? values[k] ?? 0 : edits.balances![k];
     return bank(k) ?? values[k] ?? 0;
@@ -524,7 +527,9 @@ function PaydayMonth({
                     <div className={ROW}>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{a.label}</span>
-                        {!isAutoSource(k) ? (
+                        {captured ? (
+                          <span className="block text-[10px] text-[#5d7a45] dark:text-[#a9c48f]">captured</span>
+                        ) : !isAutoSource(k) ? (
                           <span className="block text-[10px] text-gray-400">typed · no bank feed</span>
                         ) : typed ? (
                           <button
