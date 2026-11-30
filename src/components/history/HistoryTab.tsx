@@ -9,6 +9,7 @@ import ChartLegend from "../ChartLegend";
 import { HeroChartHeader, HeroLineChart } from "../HeroCharts";
 import CategoryBreakdownTable, { usedBarColor } from "../dashboard/CategoryBreakdownTable";
 import Hero, { HeroProgress } from "../Hero";
+import YearSwitch from "../YearSwitch";
 import { RewindClockArt, IN_COLUMN } from "../HeroArt";
 
 export default function HistoryTab() {
@@ -32,6 +33,15 @@ export default function HistoryTab() {
       setMonth(allMonths[allMonths.length - 1]);
     }
   }, [month, allMonths]);
+
+  // The year follows the chosen month; picking a year jumps to its latest snapshot.
+  const year = month?.slice(0, 4) ?? null;
+  const years = [...new Set(allMonths.map((m) => m.slice(0, 4)))].sort().reverse();
+  const yearMonths = allMonths.filter((m) => m.startsWith(year ?? "")).reverse();
+  const pickYear = (y: string) => {
+    const latest = allMonths.filter((m) => m.startsWith(y)).pop();
+    if (latest) setMonth(latest);
+  };
 
   // Filter out Uncategorized from the per-month detail view
   const rows = (archiveQuery.data ?? []).filter((r) => r.Category !== "Uncategorized");
@@ -63,27 +73,32 @@ export default function HistoryTab() {
     <div className="mx-auto max-w-7xl space-y-5">
       {/* Month strip */}
       <QueryState isLoading={monthsQuery.isLoading} error={monthsQuery.error}>
-        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
-          {[...allMonths].reverse().map((m) => {
-            const [y, mm] = m.split("-").map(Number);
-            const active = m === month;
-            return (
-              <button
-                key={m}
-                onClick={() => setMonth(m)}
-                className={`shrink-0 rounded-2xl px-4 py-2 text-left transition ${
-                  active
-                    ? "bg-gray-900 text-white shadow-md dark:bg-white dark:text-gray-900"
-                    : "bg-white text-gray-700 ring-1 ring-gray-200 hover:ring-gray-300 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-800"
-                }`}
-              >
-                <span className="block text-sm font-bold">
+        {/* Years fold the strip: only the chosen year's months show. */}
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          {years.length > 1 && year && (
+            <div className="shrink-0">
+              <YearSwitch years={years} year={year} onChange={pickYear} />
+            </div>
+          )}
+          <div className="-mx-3 flex min-w-0 gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden">
+            {yearMonths.map((m) => {
+              const [y, mm] = m.split("-").map(Number);
+              const active = m === month;
+              return (
+                <button
+                  key={m}
+                  onClick={() => setMonth(m)}
+                  className={`shrink-0 rounded-2xl px-4 py-2 text-sm font-bold transition ${
+                    active
+                      ? "bg-gray-900 text-white shadow-md dark:bg-white dark:text-gray-900"
+                      : "bg-white text-gray-700 ring-1 ring-gray-200 hover:ring-gray-300 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-800"
+                  }`}
+                >
                   {new Date(y, mm - 1, 1).toLocaleString("en-GB", { month: "short" })}
-                </span>
-                <span className={`block text-[11px] tabular-nums ${active ? "opacity-60" : "text-gray-400"}`}>{y}</span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </QueryState>
 
