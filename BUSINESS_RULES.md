@@ -172,9 +172,8 @@ What you do with each salary, in order:
 1. Salary lands in Monzo (BLOOM LP WAGES).
 2. Pay rent (£1,900, ticks itself once the Rent tab links it).
 3. Fill the bill pots (Hot Water); tick them in the Rent tab.
-4. Top up each account that pays direct debits: the debits due before the next
-   payday (the rest of this month's, all of next month's) minus what the
-   account already holds. An account that already has enough ticks itself.
+4. Spread the rest across the accounts for the 1st (see "The 1st" below): the
+   bill accounts hold their direct debits, Monzo the month's spending.
 5. Pay off AMEX from Monzo, at month end or the start of the month. Most
    spending goes on AMEX, but that stops in December 2026.
 6. Home contribution, savings and investments, as planned in the Savings tab.
@@ -185,34 +184,53 @@ What you do with each salary, in order:
 **Month pages.** Payday has a page per month (November first; "+" adds the
 next one, and the last future page can be removed). A month's page is its end:
 the next month's salary is in, so the page plans the next month. Until the
-10th, last month's page is the one opened by default.
+10th (inclusive), last month's page is the one opened by default.
 
-**Balances** on a page work like the Budget tab's cards: fetched by default,
-typed over to change them. A month that's over shows its end-of-month figures
-(daily balance history; Marcus and anything typed in on the Budget tab come from
-that month's saved balances). The current month and later ones start from
-today's live balances. Typed-over figures belong to the Payday page only and
-never touch the Budget tab; clearing one, or typing the fetched figure back,
-goes back to fetching.
+**Balances** on a page are the Budget tab's cards for that month: the bank's
+figure unless typed over, and a typed-over card says so. Clearing one goes
+back to the bank's figure. On the current month's page (and a month that's
+over) they are the very same saved balances as the Budget tab, so an edit on
+either shows on both. A month that's over takes the bank's end-of-month figure
+from the daily balance history. A month still to come starts from today's bank
+balances; edits there are kept for that page only.
 
-**Next month's repayments**: the Flex splits dated in the planned month, as the
-Repayments tab lists them, less whatever this month already paid ahead.
+**Next month's repayments**: the Flex splits dated in the planned month, exactly
+as the Repayments tab lists them. Early paydowns already shrink that schedule,
+so nothing paid this month is credited against it again.
 
-**Top-ups**: each bill account's **minimum** is its direct debits due before
-the next payday (the rest of this month's and all of next month's). You can
-choose a higher balance to leave it on; the move is that balance minus what
-it has. An account with nothing due appears once a balance is chosen for it.
+**Two views per page**: the balances at the end of the month, and the plan for
+the 1st of the next one.
+
+**The 1st** — what there is to spread = every account (AMEX owed counted out)
+[+ the salary, if it hasn't landed] − what leaves your accounts on payday and
+isn't done yet (rent, pots, bills with no direct debit, home contribution,
+savings, investments) − the rest of this month's budget. Each account gets a
+balance for the 1st, which you can type over:
+- **AMEX**: 0 — paid off from Monzo.
+- **Bill accounts** (Santander, Lloyds, Chase): what they hold, raised to their
+  **minimum** = their direct debits due before the next payday (the rest of
+  this month's and all of next month's). Direct debits haven't gone by the 1st,
+  so the money must still be there.
+- **Marcus**: what it holds.
+- **Monzo**: the rest. Its minimum is next month's budget (less budget
+  categories paid by direct debit from another account) + Flex outside the
+  budget + its own direct debits. Typing Monzo in too shows whatever is left
+  unallocated, or over.
+
+The moves (Monzo → Santander, Pay off AMEX, Marcus → Monzo…) follow from the
+plan, each with a tick.
 
 **Spare** = every account (Marcus in, AMEX owed out) [+ the salary, if it
 hasn't landed] − bills still owed this month − next month's rent, pots and
 bills not yet paid − planned transfers not yet ticked − the rest of this
-month's budget − next month's budget + next month's Flex already paid early −
-next month's Flex outside the budget categories. Top-ups and AMEX are moves
-between counted accounts, so they don't change it.
+month's budget − next month's budget − next month's Flex outside the budget
+categories. The moves for the 1st are between counted accounts, so they don't
+change it.
 
-Ticks are stored per salary month in `app_config.parity_settings.payday`; the
-page list in `paydayMonths`, typed-over balances and chosen top-up balances in
-`paydayEdits` (keyed by the salary month too).
+Stored in `app_config.parity_settings`: ticks per salary month in `payday`;
+the page list in `paydayMonths`; and per salary month in `paydayEdits`, the
+balances typed in for the 1st (`targets`) and typed-over balances for a page
+still to come (`balances`).
 
 ### Direct debits in the app
 

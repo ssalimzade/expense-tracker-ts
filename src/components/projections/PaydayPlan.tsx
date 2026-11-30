@@ -2,7 +2,8 @@ import { useId, useState } from "react";
 import { useTransactions } from "../../hooks/useTransactions";
 import { useBudget } from "../../hooks/useBudget";
 import { useRent } from "../../hooks/useRent";
-import { useBalance, useAccountBalances, useBalanceHistory } from "../../hooks/useBalance";
+import { useBalance, useAccountBalances, useBalanceHistory, useSaveBalance } from "../../hooks/useBalance";
+import type { BalanceValues } from "../../api/balance";
 import { useDirectDebits, useParitySettings, useUpdateParitySettings } from "../../hooks/usePlan";
 import { useSavings } from "../../hooks/useSavings";
 import { useProjections } from "../../hooks/useProjections";
@@ -10,9 +11,9 @@ import { useRemuneration } from "../../hooks/useRemuneration";
 import { useRepayments } from "../../hooks/useRepayments";
 import { budgetTotal } from "../../hooks/useParityCheck";
 import type { PaydayEdits, ParitySettings } from "../../api/plan";
-import { ACCOUNT_KEYS, ACCOUNT_LABEL, balanceWarnings, effectiveBalance, isAutoSource, type AccountKey } from "../../lib/balances";
-import { dayMonth, isFlexPayment, monthName } from "../../lib/parity";
-import { flexAhead, paydayPlan, type PaydayStep, type PaydayTopup } from "../../lib/payday";
+import { ACCOUNT_KEYS, ACCOUNT_LABEL, balanceWarnings, isAutoSource, type AccountKey } from "../../lib/balances";
+import { dayMonth, monthName } from "../../lib/parity";
+import { paydayPlan, type PaydayAllocation, type PaydayStep } from "../../lib/payday";
 import { flexDueIn, flexSchedule } from "../../lib/repayments";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { totalSpend } from "../../lib/spend";
@@ -95,83 +96,60 @@ function StepRow({ step, onToggle, disabled }: { step: PaydayStep; onToggle: () 
   );
 }
 
-/** One account the top-ups fill: the balance to leave it on, and the move that gets it there. */
-function TopupRow({
-  t,
-  onTarget,
-  onToggle,
+/** One account on the 1st: its balance now, the balance to give it, and why. */
+function AllocationRow({
+  a,
+  on,
+  onPlan,
   disabled,
 }: {
-  t: PaydayTopup;
-  onTarget: (v: number | null) => void;
-  onToggle: () => void;
+  a: PaydayAllocation;
+  on: string;
+  onPlan: (v: number | null) => void;
   disabled: boolean;
 }) {
-  const below = t.target < t.minimum - 0.5;
-  // "Dec: Wifi £32 · Energy £55; Jan: Wifi £32 · Energy £55"
-  const months = [...new Set(t.due.map((d) => d.month))];
-  const why = months
-    .map(
-      (m) =>
-        `${months.length > 1 ? `${short(m)}: ` : ""}${t.due
-          .filter((d) => d.month === m)
-          .map((d) => `${d.debit.label} ${gbp0(d.amount)}`)
-          .join(" · ")}${months.length > 1 ? "" : ` (${short(m)})`}`,
-    )
-    .join("; ");
+  const below = a.plan < a.minimum - 0.5;
+  const change = Math.round(a.change);
   return (
     <li className="px-4 py-3 sm:px-6">
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-gray-800 dark:text-gray-100">{t.label}</span>
-          <span className="block text-[11px] text-gray-400">has {gbp0(t.balance)}</span>
+          <span className="block text-sm font-semibold text-gray-800 dark:text-gray-100">{a.label}</span>
+          <span className="block text-[11px] tabular-nums text-gray-400">now {signed(a.now)}</span>
         </span>
-        <label className="flex shrink-0 flex-col items-end">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Leave it on</span>
+        <span className="shrink-0">
           <MoneyInput
-            value={t.target}
-            onCommit={(v) => onTarget(v === 0 || Math.abs(v - t.minimum) < 0.5 ? null : v)}
-            ariaLabel={`Balance to leave in ${t.label}`}
-            className="!w-24 !rounded-lg !bg-gray-50 !text-right !font-semibold ring-1 ring-gray-200 dark:!bg-gray-800 dark:ring-gray-700"
+            value={a.plan}
+            // Typing the default back in goes back to it; anything else, £0 included, is kept.
+            onCommit={(v) => onPlan(Math.abs(v - a.auto) < 0.5 ? null : v)}
+            allowNegative
+            ariaLabel={`${a.label} balance on ${on}`}
+            className={`!w-24 !rounded-lg !bg-gray-50 !text-right !font-semibold ring-1 dark:!bg-gray-800 ${
+              a.chosen ? "ring-[#d9a86a]/60" : "ring-gray-200 dark:ring-gray-700"
+            } ${below ? BAD : ""}`}
           />
-        </label>
-        {t.covered ? (
-          <span className="flex w-28 shrink-0 items-center justify-end gap-2 text-sm font-semibold text-gray-400">
-            Has enough <Check done />
-          </span>
-        ) : (
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={t.done}
-            disabled={disabled}
-            onClick={onToggle}
-            className="flex w-28 shrink-0 items-center justify-end gap-2 rounded-xl py-1 text-right disabled:opacity-60"
-          >
-            <span className="leading-tight">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-gray-400">Move</span>
-              <span className={`block text-sm font-bold tabular-nums ${t.done ? "text-gray-400 line-through" : "text-gray-900 dark:text-white"}`}>
-                {gbp0(t.move)}
-              </span>
-            </span>
-            <Check done={t.done} />
-          </button>
-        )}
+        </span>
+        <span className={`w-16 shrink-0 text-right text-sm font-semibold tabular-nums ${change === 0 ? "text-gray-300 dark:text-gray-600" : change > 0 ? GOOD : "text-gray-700 dark:text-gray-200"}`}>
+          {change === 0 ? "—" : `${change > 0 ? "+" : "−"}${gbp0(Math.abs(change))}`}
+        </span>
       </div>
       <p className={`mt-1.5 text-[11px] leading-snug ${below ? BAD : "text-gray-400"}`}>
-        {t.minimum > 0.5 ? (
+        {a.key === "amex" ? (
+          "Paid off from Monzo — new spending goes elsewhere from December"
+        ) : a.minimum > 0.5 ? (
           <>
-            {below ? `${gbp0(t.minimum - t.target)} below the minimum of ` : "Minimum "}
-            <span className="font-semibold">{gbp0(t.minimum)}</span> — for {why}
+            {below ? `${gbp0(a.minimum - a.plan)} below the minimum of ` : "Minimum "}
+            <span className="font-semibold">{gbp0(a.minimum)}</span> — {a.why}
           </>
         ) : (
-          "Nothing due from it before the next payday"
+          "Nothing due from it"
         )}
-        {t.chosen && (
+        {a.remainder && <> · takes whatever the others don't</>}
+        {a.chosen && (
           <>
             {" · "}
-            <button type="button" className="font-semibold underline" onClick={() => onTarget(null)} disabled={disabled}>
-              {t.minimum > 0.5 ? "back to the minimum" : "remove"}
+            <button type="button" className="font-semibold underline" onClick={() => onPlan(null)} disabled={disabled}>
+              {a.key === "monzo" ? "back to the rest" : `back to ${gbp0(a.auto)}`}
             </button>
           </>
         )}
@@ -197,8 +175,11 @@ export default function PaydayPlan() {
   const live = Number(today.slice(8, 10)) <= 10 ? addMonths(current, -1) : current;
   const saved = settings.data?.paydayMonths ?? [];
   const base = saved.length ? saved : DEFAULT_MONTHS;
-  const months = [...new Set([...base, ...(live >= base[0] ? [live] : [])])].sort();
-  const month = picked && months.includes(picked) ? picked : months.includes(live) ? live : months[months.length - 1];
+  // Once the live month runs past the last page, the pages run on to it, with no gaps.
+  const months = [...base];
+  for (let m = addMonths(base[base.length - 1], 1); m <= live; m = addMonths(m, 1)) months.push(m);
+  const month =
+    picked && months.includes(picked) ? picked : months.includes(live) ? live : live < months[0] ? months[0] : months[months.length - 1];
   const last = months[months.length - 1];
 
   const editMonths = (next: string[]) => update.mutate((s) => ({ ...s, paydayMonths: next }));
@@ -207,8 +188,17 @@ export default function PaydayPlan() {
     editMonths([...months, next]);
     setPicked(next);
   };
+  // A removed page takes its ticks and typed figures with it, so adding the
+  // month back starts clean.
   const removeLast = () => {
-    editMonths(months.slice(0, -1));
+    const gone = addMonths(last, 1); // its salary month, which keys them
+    update.mutate((s) => {
+      const payday = { ...s.payday };
+      const paydayEdits = { ...s.paydayEdits };
+      delete payday[gone];
+      delete paydayEdits[gone];
+      return { ...s, paydayMonths: months.slice(0, -1), payday, paydayEdits };
+    });
     if (month === last) setPicked(months[months.length - 2]);
   };
 
@@ -244,7 +234,7 @@ export default function PaydayPlan() {
           disabled={!settings.isSuccess}
           aria-label={`Add ${monthName(addMonths(last, 1))}`}
           title={`Add ${monthName(addMonths(last, 1))}`}
-          className="flex w-12 shrink-0 items-center justify-center rounded-2xl text-xl font-semibold text-gray-400 ring-1 ring-dashed ring-gray-300 hover:text-gray-600 disabled:opacity-50 dark:ring-gray-700"
+          className="flex w-10 shrink-0 items-center justify-center rounded-2xl text-lg font-semibold text-gray-400 ring-1 ring-dashed ring-gray-300 hover:text-gray-600 disabled:opacity-50 dark:ring-gray-700"
         >
           +
         </button>
@@ -285,9 +275,11 @@ function PaydayMonth({
   const current = today.slice(0, 7);
   const target = addMonths(month, 1);
   const past = month < current;
-  // Where the balances come from: a month that's over has its end-of-month
-  // figures; the current one, or one still to come, starts from today's.
-  const from = past ? month : current;
+  // The current month's page, and one that's over, show the Budget tab's own
+  // cards for that month: same saved figures, same overrides. A month still to
+  // come starts from today's bank balances, with edits kept for its page only.
+  const shared = month <= current;
+  const from = shared ? month : current;
   const tx = useTransactions(month);
   const budget = useBudget(month);
   const nextBudget = useBudget(target);
@@ -300,6 +292,12 @@ function PaydayMonth({
   const projections = useProjections();
   const remuneration = useRemuneration();
   const repayments = useRepayments();
+  const saveBalance = useSaveBalance(month);
+  // What was just saved, shown until the refetch lands.
+  const [draft, setDraft] = useState<BalanceValues | null>(null);
+  const [view, setView] = useState<"now" | "first">("now");
+  const [showAvail, setShowAvail] = useState(false);
+  const availId = useId();
   const [showMaths, setShowMaths] = useState(false);
   const [showDebits, setShowDebits] = useState(false);
   const [showFlex, setShowFlex] = useState(false);
@@ -316,21 +314,45 @@ function PaydayMonth({
       </QueryState>
     );
 
-  const { month: _m, ...values } = balance.data!;
+  const { month: _m, ...stored } = balance.data!;
   void _m;
+  const values: BalanceValues = draft ?? stored;
   const live = liveQ.data!;
   const edits: PaydayEdits = settings.paydayEdits[target] ?? {};
 
-  // What each card shows by itself: the bank's figure (or the Budget tab's,
-  // where it's typed in there), unless it was typed over here.
-  const fetched = (k: AccountKey): number => {
-    if (!past) return effectiveBalance(k, values, live, true);
-    const end = history.data?.balances[k];
-    if (isAutoSource(k) && !values[`${k}_manual`] && typeof end === "number") return end;
-    return values[k] ?? 0;
+  /** The bank's figure: end of a month that's over, otherwise today's. Marcus has no feed. */
+  const bank = (k: AccountKey): number | undefined => {
+    if (!isAutoSource(k)) return undefined;
+    const v = past ? history.data?.balances[k] : live[k];
+    return typeof v === "number" ? v : undefined;
+  };
+  /** Typed over the bank's figure, on the Budget tab's cards or this page's. */
+  const typedIn = (k: AccountKey) =>
+    isAutoSource(k) && (shared ? !!values[`${k}_manual`] : edits.balances?.[k] != null);
+  const shown = (k: AccountKey): number => {
+    if (!isAutoSource(k)) return shared ? values.savings ?? 0 : edits.balances?.[k] ?? values.savings ?? 0;
+    if (typedIn(k)) return shared ? values[k] ?? 0 : edits.balances![k];
+    return bank(k) ?? values[k] ?? 0;
+  };
+  // Same rule as the Budget tab: typing a figure pins it; clearing it goes
+  // back to the bank's.
+  const commitBalance = (k: AccountKey, n: number) => {
+    if (shared) {
+      const next = { ...values, [k]: n } as BalanceValues;
+      if (isAutoSource(k)) (next as unknown as Record<string, unknown>)[`${k}_manual`] = n !== 0;
+      setDraft(next);
+      // Back to the saved row once the save (and its refetch) is done — or failed.
+      saveBalance.mutate(next, { onSettled: () => setDraft(null) });
+    } else {
+      // A bank-fed card cleared goes back to the bank; Marcus has no bank, so
+      // only typing its Budget-tab figure back clears the edit.
+      const b = isAutoSource(k) ? bank(k) : values.savings;
+      const reset = isAutoSource(k) ? n === 0 || (b != null && Math.abs(n - b) < 0.5) : Math.abs(n - (b ?? 0)) < 0.5;
+      edit("balances", k, reset ? null : n);
+    }
   };
   const balances: Record<string, number> = {};
-  for (const k of ACCOUNT_KEYS) balances[k] = edits.balances?.[k] ?? fetched(k);
+  for (const k of ACCOUNT_KEYS) balances[k] = shown(k);
   const total = ACCOUNT_KEYS.reduce((s, k) => s + balances[k], 0);
 
   const transactions = tx.data!;
@@ -340,11 +362,7 @@ function PaydayMonth({
   const reps = repayments.data ?? [];
   // How far into the month the balances are: today, its end, or not started.
   const day = month === current ? Number(today.slice(8, 10)) : past ? 31 : 0;
-  const flex = {
-    paidThisMonth: -transactions.filter(isFlexPayment).reduce((s, t) => s + t.amount, 0),
-    scheduledThisMonth: flexSchedule(reps, month, MAIN_CATEGORIES).all,
-    next: flexSchedule(reps, target, MAIN_CATEGORIES),
-  };
+  const flex = { next: flexSchedule(reps, target, MAIN_CATEGORIES) };
 
   const plan = paydayPlan({
     month,
@@ -390,25 +408,30 @@ function PaydayMonth({
   const name = monthName(month);
   const targetName = monthName(target);
   const steps = plan.steps;
-  const topups = plan.topups;
-  const ticks = [...steps, ...topups];
+  const alloc = plan.allocation;
+  const moves = alloc.moves;
+  const ticks = [...steps, ...moves];
   const done = ticks.filter((s) => s.done).length;
   const spare = plan.spare;
   const isShort = spare < -0.5;
-  const toMove = topups.filter((t) => !t.done).reduce((s, t) => s + t.move, 0);
-  const warnings = past ? [] : balanceWarnings(values, live).filter((w) => !Object.keys(edits.balances ?? {}).some((k) => w.startsWith(ACCOUNT_LABEL[k as AccountKey])));
+  // Moves still to make that take money out of Monzo (AMEX included).
+  const outOfMonzo = moves
+    .filter((m) => !m.done && (alloc.accounts.find((a) => a.key === m.key)?.change ?? 0) > 0)
+    .reduce((s, m) => s + m.amount, 0);
+  const endLabel = dayMonth(alloc.from);
+  const onLabel = dayMonth(alloc.on);
+  const warnings = month === current ? balanceWarnings(values, live) : [];
 
   const flexItems = flexDueIn(reps, target);
   const flexTotal = flex.next.all;
-  const { paidEarly } = flexAhead(flex);
   const salary = steps.find((s) => s.id === "salary")!;
 
   const balancesNote =
     month === current
-      ? "Live from your banks — tap a figure to change it"
+      ? "Same as the Budget tab — from your banks unless typed. Tap to edit."
       : past
-        ? `As they were at the end of ${name}`
-        : `Today's — ${name}'s aren't in yet`;
+        ? `The Budget tab's ${name} cards, with the banks' end-of-month figures`
+        : `Today's bank balances — ${name}'s aren't in yet. Changes here stay on this page.`;
 
   const needsInput = {
     debits: debits.data!,
@@ -426,10 +449,10 @@ function PaydayMonth({
       {/* The answer first: what's spare after everything. */}
       <section className={`${SURFACE} p-5 sm:p-6`}>
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">
-          End of {name} · planning {targetName} · {done} of {ticks.length} done
+          End of {name} · planning {targetName}
         </p>
         <p className={`mt-2 text-3xl font-extrabold tabular-nums tracking-tight ${isShort ? BAD : "text-gray-900 dark:text-white"}`}>
-          {gbp0(Math.abs(spare))}
+          {signed(spare)}
         </p>
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
           {isShort
@@ -446,58 +469,179 @@ function PaydayMonth({
             Check these balances first: {warnings.join("; ")}.
           </p>
         )}
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-          <div className="h-full rounded-full bg-[#8fae73] transition-all" style={{ width: `${ticks.length ? (done / ticks.length) * 100 : 0}%` }} />
+        <div className="mt-3 flex items-center gap-3">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+            <div className="h-full rounded-full bg-[#8fae73] transition-all" style={{ width: `${ticks.length ? (done / ticks.length) * 100 : 0}%` }} />
+          </div>
+          <span className="shrink-0 text-[11px] tabular-nums text-gray-400">
+            {done} of {ticks.length} done
+          </span>
         </div>
       </section>
 
-      {/* Where the money is now. */}
-      <section className="space-y-2">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <p className={LABEL}>Balances</p>
-            <p className="text-[11px] text-gray-400">{balancesNote}</p>
+      {/* Two views of the accounts: as they stand, and as planned for the 1st. */}
+      <section className="space-y-3">
+        <div className="space-y-1.5">
+          <div className="flex w-full gap-1 rounded-2xl bg-gray-100 p-1 dark:bg-gray-800/70 sm:w-fit" role="tablist">
+            {(
+              [
+                ["now", `${endLabel} · balances`],
+                ["first", `${onLabel} · plan`],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={`flex-1 rounded-xl px-4 py-1.5 text-sm font-semibold transition sm:flex-none ${
+                  view === v ? "bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white" : "text-gray-500 hover:text-gray-700 dark:text-gray-400"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <p className="text-right">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-gray-400">Total</span>
-            <span className="text-base font-bold tabular-nums text-gray-900 dark:text-white">{signed(total)}</span>
+          <p className="text-[11px] text-gray-400">
+            {view === "now" ? balancesNote : `How you want each account on ${onLabel}, once ${targetName}'s payday is done. Type a balance to change it.`}
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
-          {ACCOUNT_KEYS.map((k) => {
-            const v = balances[k];
-            const typed = edits.balances?.[k] != null;
-            const { text, bg, border } = cardStyle(v);
-            return (
-              <div key={k} className={`${CARD} ${border} ${bg}`}>
-                <p className="text-[10px] font-medium uppercase leading-tight tracking-wider text-gray-500 dark:text-gray-400 sm:text-xs">
-                  {ACCOUNT_LABEL[k]}
-                </p>
-                <MoneyInput
-                  value={v}
-                  // Typing the fetched figure back in, or clearing it, goes back to fetching.
-                  onCommit={(n) => edit("balances", k, n === 0 || Math.abs(n - fetched(k)) < 0.5 ? null : n)}
-                  allowNegative
-                  ariaLabel={`${ACCOUNT_LABEL[k]} balance`}
-                  className={`mt-1.5 !w-full !text-base !font-bold !tracking-tight sm:!text-2xl lg:!text-xl xl:!text-2xl ${text}`}
-                />
-                {typed ? (
-                  <button
-                    type="button"
-                    onClick={() => edit("balances", k, null)}
-                    disabled={!canEdit}
-                    title={`Back to ${gbp0(fetched(k))}`}
-                    className="mt-0.5 text-[10px] font-semibold text-gray-400 underline hover:text-gray-600"
-                  >
-                    edited · reset
-                  </button>
-                ) : (
-                  <p className="mt-0.5 text-[10px] text-gray-300 dark:text-gray-600">{k === "savings" ? "from Budget" : "auto"}</p>
-                )}
+
+        {view === "now" ? (
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-7">
+            {ACCOUNT_KEYS.map((k) => {
+              const v = balances[k];
+              const typed = typedIn(k);
+              const b = bank(k);
+              const { text, bg, border } = cardStyle(v);
+              return (
+                <div key={k} className={`${CARD} ${border} ${bg}`}>
+                  <p className="text-[10px] font-medium uppercase leading-tight tracking-wider text-gray-500 dark:text-gray-400 sm:text-xs">
+                    {ACCOUNT_LABEL[k]}
+                  </p>
+                  <MoneyInput
+                    value={v}
+                    onCommit={(n) => commitBalance(k, n)}
+                    allowNegative
+                    ariaLabel={`${ACCOUNT_LABEL[k]} balance`}
+                    className={`mt-1.5 !w-full !text-base !font-bold !tracking-tight sm:!text-2xl lg:!text-xl xl:!text-2xl ${text}`}
+                  />
+                  {!isAutoSource(k) ? (
+                    <p className="mt-0.5 text-[10px] text-gray-400">typed · no bank feed</p>
+                  ) : typed ? (
+                    <button
+                      type="button"
+                      onClick={() => commitBalance(k, 0)}
+                      disabled={shared ? saveBalance.isPending : !canEdit}
+                      title={b != null ? `Use the bank's ${signed(b)}` : "Use the bank's figure"}
+                      className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-[#b07a35] underline decoration-dotted underline-offset-2 hover:text-[#8a5a1c] dark:text-[#e8c38f]"
+                    >
+                      {b != null ? `typed · bank ${signed(b)}` : "typed · use bank"}
+                    </button>
+                  ) : (
+                    <p className="mt-0.5 text-[10px] text-gray-400">from the bank</p>
+                  )}
+                </div>
+              );
+            })}
+            {(() => {
+              const { text, bg, border } = cardStyle(total);
+              return (
+                <div
+                  className={`${CARD} ${border} ${bg} col-span-3 flex items-center justify-between !px-4 lg:col-span-1 lg:block lg:!px-4`}
+                >
+                  <p className="text-left lg:text-center">
+                    <span className="block text-[10px] font-medium uppercase leading-tight tracking-wider text-gray-500 dark:text-gray-400 sm:text-xs">Total</span>
+                    <span className="block text-[10px] text-gray-400 lg:hidden">AMEX owed counted out</span>
+                  </p>
+                  <p className={`py-1 text-base font-bold tabular-nums tracking-tight sm:text-2xl lg:mt-1.5 lg:text-xl xl:text-2xl ${text}`}>{signed(total)}</p>
+                  <p className="mt-0.5 hidden text-[10px] text-gray-400 lg:block">AMEX owed counted out</p>
+                </div>
+              );
+            })()}
+          </div>
+        ) : (
+          <div className="grid items-start gap-3 lg:grid-cols-[1fr_22rem]">
+            <div className={`${SURFACE} overflow-hidden`}>
+              <button
+                type="button"
+                onClick={() => setShowAvail((v) => !v)}
+                aria-expanded={showAvail}
+                aria-controls={showAvail ? availId : undefined}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left sm:px-6"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-gray-800 dark:text-gray-100">To spread on {onLabel}</span>
+                  <span className="block text-[11px] text-gray-400">What's left once payday's money has gone out</span>
+                </span>
+                <span className="text-xl font-extrabold tabular-nums text-gray-900 dark:text-white">{signed(alloc.available)}</span>
+                <svg viewBox="0 0 16 16" fill="currentColor" className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${showAvail ? "rotate-180" : ""}`} aria-hidden>
+                    <path d="M4.2 6.2a.75.75 0 0 1 1.06 0L8 8.94l2.74-2.74a.75.75 0 1 1 1.06 1.06l-3.27 3.27a.75.75 0 0 1-1.06 0L4.2 7.26a.75.75 0 0 1 0-1.06Z" />
+                  </svg>
+              </button>
+              {showAvail && (
+                <ul id={availId} className="space-y-1 border-t border-gray-100 px-4 py-3 text-xs tabular-nums dark:border-gray-800 sm:px-6">
+                  {alloc.lines.map((l) => (
+                    <li key={l.label} className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
+                      <span className="min-w-0">{l.label}</span>
+                      <span className="shrink-0">{signed(l.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex items-center gap-3 border-t border-gray-100 px-4 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:border-gray-800 sm:px-6">
+                <span className="flex-1">Account</span>
+                <span className="w-24 text-right">On {onLabel}</span>
+                <span className="w-16 text-right">Change</span>
               </div>
-            );
-          })}
-        </div>
+              <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                {alloc.accounts.map((a) => (
+                  <AllocationRow key={a.key} a={a} on={onLabel} onPlan={(v) => edit("targets", a.key, v)} disabled={!canEdit} />
+                ))}
+              </ul>
+              {Math.abs(alloc.unallocated) > 0.5 && (
+                <p className={`border-t border-gray-100 px-4 py-2.5 text-sm font-semibold dark:border-gray-800 sm:px-6 ${BAD}`}>
+                  {alloc.unallocated > 0
+                    ? `${gbp0(alloc.unallocated)} not given to any account yet`
+                    : `${gbp0(-alloc.unallocated)} more than there is to spread`}
+                </p>
+              )}
+            </div>
+
+            <div className={`${SURFACE} overflow-hidden`}>
+              <p className="px-4 pt-3 text-sm font-semibold text-gray-800 dark:text-gray-100 sm:px-6">Moves to get there</p>
+              {moves.length ? (
+                <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {moves.map((m) => (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={m.done}
+                        disabled={!canEdit}
+                        onClick={() => toggle(m.id)}
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 disabled:opacity-60 dark:hover:bg-gray-800/40 sm:px-6"
+                      >
+                        <Check done={m.done} />
+                        <span className={`min-w-0 flex-1 text-sm font-semibold ${m.done ? "text-gray-400" : "text-gray-800 dark:text-gray-100"}`}>{m.title}</span>
+                        <span className={`shrink-0 text-sm font-semibold tabular-nums ${m.done ? "text-gray-400" : "text-gray-800 dark:text-gray-100"}`}>{gbp0(m.amount)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-4 pb-4 pt-1 text-sm text-gray-400 sm:px-6">Nothing to move — every account is where you want it.</p>
+              )}
+              {outOfMonzo > 0 && (
+                <p className="flex justify-between border-t border-gray-100 bg-gray-50/70 px-4 py-2.5 text-sm font-semibold text-gray-800 dark:border-gray-800 dark:bg-gray-800/30 dark:text-gray-100 sm:px-6">
+                  <span>Still to go out of Monzo</span>
+                  <span className="tabular-nums">{gbp0(outOfMonzo)}</span>
+                </p>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
@@ -506,7 +650,6 @@ function PaydayMonth({
           <p className={`${LABEL} mb-2`}>{targetName} repayments</p>
           {(() => {
             const { text, bg, border } = cardStyle(0, true);
-            const still = Math.max(0, flexTotal - paidEarly);
             return (
               <div className={`${CARD} ${border} ${bg} !px-4 !py-4`}>
                 <p className="text-[10px] font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400 sm:text-xs">Flex from Monzo</p>
@@ -520,11 +663,6 @@ function PaydayMonth({
                       }`
                     : `Nothing scheduled for ${targetName}`}
                 </p>
-                {paidEarly > 0.5 && (
-                  <p className={`mt-1 text-[11px] ${GOOD}`}>
-                    {gbp0(paidEarly)} already paid early in {name} · {gbp0(still)} still to come
-                  </p>
-                )}
                 {flexItems.length > 0 && (
                   <>
                     <button
@@ -537,7 +675,7 @@ function PaydayMonth({
                       {showFlex ? "Hide payments" : "Show payments"}
                     </button>
                     {showFlex && (
-                      <ul id={flexId} className="mt-2 space-y-1 border-t border-gray-100 pt-2 text-left text-xs tabular-nums dark:border-gray-800">
+                      <ul id={flexId} className="mt-2 max-h-72 space-y-1 overflow-y-auto overscroll-contain border-t border-gray-100 pt-2 text-left text-xs tabular-nums dark:border-gray-800">
                         {flexItems.map((f, i) => (
                           <li key={`${f.date}-${f.description}-${i}`} className="flex gap-2 text-gray-600 dark:text-gray-300">
                             <span className="w-12 shrink-0 text-gray-400">{dayMonth(f.date)}</span>
@@ -556,76 +694,53 @@ function PaydayMonth({
           })()}
         </section>
 
-        {/* What to move where. */}
         <section>
-          <p className={`${LABEL} mb-2`}>Top up the bill accounts</p>
-          <div className={`${SURFACE} overflow-hidden`}>
-            {topups.length ? (
-              <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-                {topups.map((t) => (
-                  <TopupRow
-                    key={t.key}
-                    t={t}
-                    onTarget={(v) => edit("targets", t.key, v)}
-                    onToggle={() => toggle(`topup:${t.key}`)}
-                    disabled={!canEdit}
-                  />
+          <p className={`${LABEL} mb-2`}>Payday</p>
+          <section className={`${SURFACE} overflow-hidden`}>
+            <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+              {steps.map((s) => (
+                <StepRow key={s.id} step={s} onToggle={() => toggle(s.id)} disabled={!canEdit} />
+              ))}
+              <li className="flex items-center gap-3 bg-gray-50/70 px-4 py-3 dark:bg-gray-800/30 sm:px-6">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center text-gray-400" aria-hidden>
+                  →
+                </span>
+                <span className="min-w-0 flex-1 text-sm font-semibold text-gray-800 dark:text-gray-100">
+                  {isShort ? "Short" : "Spare — to savings or investments"}
+                </span>
+                <span className={`shrink-0 text-sm font-bold tabular-nums ${isShort ? BAD : GOOD}`}>{signed(spare)}</span>
+              </li>
+            </ul>
+            <button
+              type="button"
+              onClick={() => setShowMaths((v) => !v)}
+              aria-expanded={showMaths}
+              aria-controls={showMaths ? mathsId : undefined}
+              className="flex w-full items-center justify-between gap-3 border-t border-gray-100 px-4 py-2.5 text-left text-sm font-semibold text-gray-500 dark:border-gray-800 dark:text-gray-300 sm:px-6"
+            >
+              {isShort ? "How the shortfall is worked out" : "How the spare is worked out"}
+              <svg viewBox="0 0 16 16" fill="currentColor" className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${showMaths ? "rotate-180" : ""}`} aria-hidden>
+                <path d="M4.2 6.2a.75.75 0 0 1 1.06 0L8 8.94l2.74-2.74a.75.75 0 1 1 1.06 1.06l-3.27 3.27a.75.75 0 0 1-1.06 0L4.2 7.26a.75.75 0 0 1 0-1.06Z" />
+              </svg>
+            </button>
+            {showMaths && (
+              <ul id={mathsId} className="space-y-1 px-4 pb-4 text-xs tabular-nums sm:px-6">
+                {plan.lines.map((l) => (
+                  <li key={l.label} className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
+                    <span className="min-w-0">{l.label}</span>
+                    <span className="shrink-0">{signed(l.amount)}</span>
+                  </li>
                 ))}
+                <li className="flex justify-between gap-3 border-t border-gray-100 pt-1 font-semibold text-gray-800 dark:border-gray-800 dark:text-gray-100">
+                  <span>{isShort ? "Short" : "Spare"}</span>
+                  <span>{signed(spare)}</span>
+                </li>
+                <li className="pt-1 text-[11px] text-gray-400">The moves for the 1st are between your own accounts, so they don't change it.</li>
               </ul>
-            ) : (
-              <p className="px-4 py-6 text-center text-sm text-gray-400 sm:px-6">No direct debits due before {targetName}'s end.</p>
             )}
-            {toMove > 0 && (
-              <p className="flex justify-between border-t border-gray-100 bg-gray-50/70 px-4 py-2.5 text-sm font-semibold text-gray-800 dark:border-gray-800 dark:bg-gray-800/30 dark:text-gray-100 sm:px-6">
-                <span>Out of Monzo</span>
-                <span className="tabular-nums">{gbp0(toMove)}</span>
-              </p>
-            )}
-          </div>
+          </section>
         </section>
       </div>
-
-      {/* The rest of the checklist */}
-      <section className={`${SURFACE} overflow-hidden`}>
-        <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-          {steps.map((s) => (
-            <StepRow key={s.id} step={s} onToggle={() => toggle(s.id)} disabled={!canEdit} />
-          ))}
-          <li className="flex items-center gap-3 bg-gray-50/70 px-4 py-3 dark:bg-gray-800/30 sm:px-6">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center text-gray-400" aria-hidden>
-              →
-            </span>
-            <span className="min-w-0 flex-1 text-sm font-semibold text-gray-800 dark:text-gray-100">
-              {isShort ? "Short" : "Spare — to savings or investments"}
-            </span>
-            <span className={`shrink-0 text-sm font-bold tabular-nums ${isShort ? BAD : GOOD}`}>{signed(spare)}</span>
-          </li>
-        </ul>
-        <button
-          type="button"
-          onClick={() => setShowMaths((v) => !v)}
-          aria-expanded={showMaths}
-          aria-controls={showMaths ? mathsId : undefined}
-          className="w-full border-t border-gray-100 px-4 py-2.5 text-left text-xs font-semibold text-gray-500 dark:border-gray-800 sm:px-6"
-        >
-          {showMaths ? "Hide" : "How it's worked out"}
-        </button>
-        {showMaths && (
-          <ul id={mathsId} className="space-y-1 px-4 pb-4 text-xs tabular-nums sm:px-6">
-            {plan.lines.map((l) => (
-              <li key={l.label} className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
-                <span className="min-w-0">{l.label}</span>
-                <span className="shrink-0">{signed(l.amount)}</span>
-              </li>
-            ))}
-            <li className="flex justify-between gap-3 border-t border-gray-100 pt-1 font-semibold text-gray-800 dark:border-gray-800 dark:text-gray-100">
-              <span>{isShort ? "Short" : "Spare"}</span>
-              <span>{signed(spare)}</span>
-            </li>
-            <li className="pt-1 text-[11px] text-gray-400">Top-ups and AMEX move money between your own accounts, so they don't change it.</li>
-          </ul>
-        )}
-      </section>
 
       {/* Direct debits, tucked away until needed. */}
       <section className={`${SURFACE} overflow-hidden`}>

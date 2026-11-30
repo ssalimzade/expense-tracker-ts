@@ -64,7 +64,7 @@ const base = (over: Partial<PaydayInputs> = {}): PaydayInputs => ({
   balances: { savings: 500, monzo: 2000, santander: 10, lloyds: 200, amex: -300 },
   planFor: (m) => (m === "2026-12" ? { home: 200, savings: 0, investments: 0 } : { home: 0, savings: 0, investments: 0 }),
   expectedSalary: 4100,
-  flex: { paidThisMonth: 0, scheduledThisMonth: 0, next: { all: 0, budget: 0 } },
+  flex: { next: { all: 0, budget: 0 } },
   ticksFor: () => ({}),
   ...over,
 });
@@ -78,12 +78,7 @@ describe("paydayPlan", () => {
       ["salary", "Salary in", 4000, true],
       ["rent", "Pay rent", 1900, true],
       ["pot:hot_water", "Hot Water pot", 45, false],
-      ["amex", "Pay off AMEX", 300, false],
       ["home", "Home contribution", 200, false],
-    ]);
-    expect(p.topups.map((t) => [t.key, t.minimum, t.target, t.move, t.covered])).toEqual([
-      ["santander", 32, 32, 22, false],
-      ["lloyds", 132, 132, 0, true],
     ]);
     // 2410 in the accounts − Dec bills & pot (32 + 132 + 45) − home 200 − Dec budget 1000
     expect(p.spare).toBeCloseTo(2410 - 209 - 200 - 1000);
@@ -102,15 +97,68 @@ describe("paydayPlan", () => {
     expect(p.lines.find((l) => l.label === "Salary to come")?.amount).toBe(4100);
   });
 
-  it("tops an account up to the balance chosen for it, and shows one with nothing due once a balance is chosen", () => {
-    const p = paydayPlan(base({ targets: { santander: 150, chase: 300 }, balances: { savings: 500, monzo: 2000, santander: 10, chase: 120, lloyds: 200, amex: -300 } }));
-    expect(p.topups.map((t) => [t.key, t.minimum, t.target, t.move, t.chosen])).toEqual([
-      ["chase", 0, 300, 180, true],
-      ["santander", 32, 150, 140, true],
-      ["lloyds", 132, 132, 0, false],
+  it("spreads what's left after payday across the accounts for the 1st", () => {
+    const a = paydayPlan(base()).allocation;
+    // 2410 now − Hot Water pot 45 − home 200 (rent's already paid)
+    expect(a.available).toBeCloseTo(2165);
+    expect(a.on).toBe("2026-12-01");
+    const by = Object.fromEntries(a.accounts.map((x) => [x.key, [x.minimum, x.plan]]));
+    expect(by).toEqual({
+      savings: [0, 500],
+      monzo: [1000, 2165 - 500 - 32 - 200 - 0],
+      chase: [0, 0],
+      santander: [32, 32],
+      lloyds: [132, 200],
+      amex: [0, 0],
+    });
+    expect(a.unallocated).toBeCloseTo(0);
+    expect(a.moves.map((m) => [m.id, m.title, m.amount])).toEqual([
+      ["move:santander", "Monzo → Santander", 22],
+      ["amex", "Pay off AMEX from Monzo", 300],
     ]);
-    // Moves between counted accounts don't change what's spare.
-    expect(p.spare).toBeCloseTo(paydayPlan(base({ balances: { savings: 500, monzo: 2000, santander: 10, chase: 120, lloyds: 200, amex: -300 } })).spare);
+  });
+
+  it("takes a typed balance, and Monzo still takes the rest", () => {
+    const a = paydayPlan(base({ targets: { santander: 150, savings: 300 } })).allocation;
+    const santander = a.accounts.find((x) => x.key === "santander")!;
+    expect([santander.plan, santander.chosen, santander.change]).toEqual([150, true, 140]);
+    expect(a.moves.find((m) => m.key === "savings")).toMatchObject({ title: "Marcus → Monzo", amount: 200 });
+    expect(a.unallocated).toBeCloseTo(0);
+  });
+
+  it("shows what's not allocated once Monzo is typed in too", () => {
+    const a = paydayPlan(base({ targets: { monzo: 1000 } })).allocation;
+    expect(a.unallocated).toBeCloseTo(2165 - (500 + 1000 + 0 + 32 + 200 + 0));
+  });
+
+  it("keeps a budget category paid by direct debit elsewhere out of Monzo's minimum", () => {
+    const debits: DirectDebit[] = [...DEBITS, { id: "ee", label: "EE", account: "lloyds", source: { kind: "category", name: "Groceries" } }];
+    const a = paydayPlan(base({ debits })).allocation;
+    expect(a.accounts.find((x) => x.key === "monzo")!.minimum).toBe(0); // Groceries 1000 sits in Lloyds
+  });
+
+  it("doesn't hold a budget-category debit twice", () => {
+    // Monzo pays Groceries by debit: it's in December's budget already.
+    const onMonzo: DirectDebit[] = [...DEBITS, { id: "g", label: "Shop", account: "monzo", source: { kind: "category", name: "Groceries" } }];
+    const monzo = paydayPlan(base({ debits: onMonzo, remainingThisMonth: 300 })).allocation.accounts.find((x) => x.key === "monzo")!;
+    expect(monzo.minimum).toBe(1000);
+    // On Lloyds, November's slice is in the rest of November's budget: only December's is held.
+    const onLloyds: DirectDebit[] = [...DEBITS, { id: "g", label: "Shop", account: "lloyds", source: { kind: "category", name: "Groceries" } }];
+    const lloyds = paydayPlan(base({ debits: onLloyds, remainingThisMonth: 300 })).allocation.accounts.find((x) => x.key === "lloyds")!;
+    expect(lloyds.minimum).toBe(132 + 1000);
+  });
+
+  it("rounds a row's change and its move the same way", () => {
+    const a = paydayPlan(base({ balances: { savings: 1000.5, monzo: 2000, santander: 10, lloyds: 200, amex: -300 }, targets: { savings: 174 } })).allocation;
+    const marcus = a.accounts.find((x) => x.key === "savings")!;
+    expect(marcus.change).toBe(-827);
+    expect(a.moves.find((m) => m.key === "savings")!.amount).toBe(827);
+  });
+
+  it("takes this month's unpaid bills and pots with no debit off what there is to spread", () => {
+    const rent: RentData = { ...RENT, months: { ...RENT.months, "2026-11": { ...RENT.months["2026-11"], hot_water: { amount: 45, paid: false } } } };
+    const a = paydayPlan(base({ rent })).allocation;
+    expect(a.lines.find((l) => l.label === "November bills & pots still to pay")?.amount).toBe(-45);
   });
 
   it("always plans the month after the page's month", () => {
@@ -124,9 +172,9 @@ describe("paydayPlan", () => {
     expect(p.lines.find((l) => l.label === "Rest of November's budget")?.amount).toBe(-150);
   });
 
-  it("credits next month's Flex already paid early, and reserves Flex outside the budget", () => {
-    const p = paydayPlan(base({ flex: { paidThisMonth: 900, scheduledThisMonth: 600, next: { all: 500, budget: 400 } } }));
-    expect(p.lines.find((l) => l.label === "December Flex already paid early")?.amount).toBe(300);
+  it("reserves next month's Flex outside the budget, and never credits early paydowns against it", () => {
+    const p = paydayPlan(base({ flex: { next: { all: 500, budget: 400 } } }));
     expect(p.lines.find((l) => l.label === "December Flex outside your budget")?.amount).toBe(-100);
+    expect(p.lines.some((l) => /paid early/.test(l.label))).toBe(false);
   });
 });

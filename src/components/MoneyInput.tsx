@@ -38,7 +38,8 @@ export default function MoneyInput({
 
   // All editable amounts display as whole pounds (no decimals) everywhere.
   const rounded = Math.round(value);
-  const fmt = `${pound ? "£" : ""}${rounded.toLocaleString("en-GB")}`;
+  // "−£826", never "£-826".
+  const fmt = `${rounded < 0 ? "−" : ""}${pound ? "£" : ""}${Math.abs(rounded).toLocaleString("en-GB")}`;
 
   if (readOnly) {
     return (
