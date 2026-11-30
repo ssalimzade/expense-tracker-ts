@@ -1,24 +1,28 @@
 import { useTransactions } from "./useTransactions";
 import { useBudget } from "./useBudget";
 import { useArchive } from "./useArchive";
-import { useRent } from "./useRent";
-import { useBalance, useAccountBalances } from "./useBalance";
-import { useSyntheticRepayments } from "./useRepayments";
-import { useParitySettings } from "./usePlan";
-import { parity } from "../lib/parity";
-import { accountsTotal } from "../lib/balances";
+import { useBalance, useBalanceHistory } from "./useBalance";
+import { useRepayments } from "./useRepayments";
+import { AUTO_SOURCES } from "../lib/balances";
+import { flexSchedule } from "../lib/repayments";
 import { totalSpend } from "../lib/spend";
-import { toMonthKey } from "../lib/format";
 import { addMonths } from "../lib/savingsGoal";
 import { MAIN_CATEGORIES } from "../types/categories";
 import type { BudgetMap } from "../types/budget";
 
-const budgetTotal = (b: BudgetMap | undefined) => MAIN_CATEGORIES.reduce((a, c) => a + (b?.[c] ?? 0), 0);
+export const budgetTotal = (b: BudgetMap | undefined) => MAIN_CATEGORIES.reduce((a, c) => a + (b?.[c] ?? 0), 0);
+
+/** "2026-11" → "2026-10-31". */
+export const lastDayBefore = (month: string) => {
+  const d = new Date(`${month}-01T12:00:00Z`);
+  d.setUTCDate(0);
+  return d.toISOString().slice(0, 10);
+};
 
 /**
- * Last month's closing Remaining and its transactions — the opening figure of
- * the parity check needs both. A past month reads its frozen archive when one
- * exists, exactly as the Budget tab does. Pass null to skip fetching.
+ * Last month's closing Remaining and its transactions — the estimated opening
+ * figure needs both. A past month reads its frozen archive when one exists,
+ * exactly as the Budget tab does. Pass null to skip fetching.
  */
 export function usePreviousMonth(month: string | null) {
   const prev = month ? addMonths(month, -1) : "";
@@ -36,48 +40,28 @@ export function usePreviousMonth(month: string | null) {
 }
 
 /**
- * The current month's parity check, from saved figures — for views outside the
- * Budget tab. The Budget tab runs the same `parity()` on its live draft.
+ * The accounts as the month began: every live account's end-of-day balance on
+ * the last day of last month, plus Marcus as last month saved it (Marcus is
+ * typed in, so its history is the balance card's). undefined while loading;
+ * null when the history doesn't cover that day — the check then estimates.
  */
-export function useCurrentParity() {
-  const month = toMonthKey(new Date());
-  const tx = useTransactions(month);
-  const budget = useBudget(month);
-  const rent = useRent();
-  const balance = useBalance(month);
-  const live = useAccountBalances();
-  const synthetic = useSyntheticRepayments();
-  const settings = useParitySettings();
-  const prev = usePreviousMonth(month);
+export function useOpeningBalances(month: string | null) {
+  const day = month ? lastDayBefore(month) : null;
+  const history = useBalanceHistory(day);
+  const prevBalance = useBalance(month ? addMonths(month, -1) : "");
+  if (!month) return undefined;
+  if (history.isLoading || prevBalance.isLoading) return undefined;
+  const balances = history.data?.balances ?? {};
+  // Every live account must be there, or the figure would be quietly short.
+  const missing = AUTO_SOURCES.filter((k) => typeof balances[k] !== "number");
+  if (!history.data || missing.length) return null;
+  const live = AUTO_SOURCES.reduce((s, k) => s + (balances[k] ?? 0), 0);
+  return { accounts: live + (prevBalance.data?.savings ?? 0), day: day! };
+}
 
-  const error = tx.error || budget.error || rent.error || balance.error || live.error;
-  const ready = tx.data && budget.data && rent.data && balance.data && live.data && prev !== undefined;
-  if (!ready) return { month, loading: true as const, error };
-
-  const { month: _m, ...values } = balance.data!;
-  void _m;
-  const flexSpend = (synthetic.data ?? [])
-    .filter((r) => r.month === month)
-    .reduce((s, r) => s + Math.abs(r.amount), 0);
-  const result = parity({
-    month,
-    rent: rent.data!,
-    accountsTotal: accountsTotal(values, live.data!, true),
-    budget: budgetTotal(budget.data!.budgets),
-    spent: totalSpend(tx.data!),
-    transactions: tx.data!,
-    flexSpend,
-    prev: prev ?? undefined,
-    carryInMoved: !!settings.data?.carry_in_moved[month],
-  });
-  return {
-    month,
-    loading: false as const,
-    result,
-    transactions: tx.data!,
-    budgets: budget.data!.budgets,
-    values,
-    live: live.data!,
-    rent: rent.data!,
-  };
+/** The Repayments-tab Flex schedule for `month`. undefined while loading. */
+export function useFlexSchedule(month: string | null) {
+  const repayments = useRepayments();
+  if (!month || repayments.isLoading) return undefined;
+  return flexSchedule(repayments.data ?? [], month, MAIN_CATEGORIES);
 }

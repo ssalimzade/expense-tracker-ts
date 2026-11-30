@@ -8,24 +8,35 @@ import {
   type ParitySettings,
 } from "../api/plan";
 
+const PARITY_KEY = ["parity-settings"];
+
 export function useParitySettings() {
-  return useQuery({ queryKey: ["parity-settings"], queryFn: fetchParitySettings });
+  return useQuery({ queryKey: PARITY_KEY, queryFn: fetchParitySettings });
 }
 
-export function useSaveParitySettings() {
+/**
+ * Change the parity settings with an updater, applied to whatever the cache
+ * holds when the change runs — so two quick taps (sort one row, then another)
+ * both land instead of the second overwriting the first. Saves run one at a
+ * time and each sends the whole, latest blob.
+ */
+export function useUpdateParitySettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (s: ParitySettings) => saveParitySettings(s),
-    // Whole-blob saves: run one at a time so they land in the order made.
+    mutationFn: async (_update: (s: ParitySettings) => ParitySettings) => {
+      const latest = qc.getQueryData<ParitySettings>(PARITY_KEY);
+      if (!latest) throw new Error("Settings not loaded");
+      return saveParitySettings(latest);
+    },
     scope: { id: "parity-settings" },
-    // Optimistic: the tick should land the moment it's pressed. Cancel any
-    // refetch in flight first, or it could overwrite the optimistic value.
-    onMutate: async (s) => {
-      await qc.cancelQueries({ queryKey: ["parity-settings"] });
-      qc.setQueryData(["parity-settings"], s);
+    onMutate: async (update) => {
+      await qc.cancelQueries({ queryKey: PARITY_KEY });
+      const prev = qc.getQueryData<ParitySettings>(PARITY_KEY);
+      // Never write on top of settings that haven't loaded — it would wipe them.
+      if (prev) qc.setQueryData(PARITY_KEY, update(prev));
     },
     meta: { error: "Couldn't save" },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["parity-settings"] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: PARITY_KEY }),
   });
 }
 

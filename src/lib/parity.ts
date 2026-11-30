@@ -4,7 +4,7 @@ import { RENT_UTILITY_CATEGORY } from "../types/categories";
 import { rentCell, rentContribution, rentIsPaid, rentMatch, rentShare } from "./rent";
 import { settlementsIn } from "./pots";
 import { addMonths } from "./savingsGoal";
-import { gbp, gbp0 } from "./format";
+import { gbp, gbp0, formatMonthLabel } from "./format";
 
 /**
  * Budget ↔ Total Balance parity (BUSINESS_RULES.md).
@@ -13,10 +13,10 @@ import { gbp, gbp0 } from "./format";
  *   Remaining     = Budget − Spent
  *   difference    = Total Balance − Remaining   (positive: more cash than expected)
  *
- * The two should match. When they don't, each known cause below is worked out
- * from the data and subtracted; whatever is left is "unexplained". The causes
- * are *flows* this month plus one opening figure (`carryIn`), because a
- * difference is only ever the sum of what moved cash without moving the budget.
+ * The two should match. When they don't, the gap is broken into groups, each
+ * something you can check elsewhere — a balance on a day, a payment in the bank
+ * app, a line in the Repayments tab — and transactions still to sort. Whatever
+ * the groups don't cover is "unexplained".
  */
 
 /** Below this, a difference is rounding, not money. */
@@ -124,20 +124,29 @@ function labels(data: RentData): Record<string, string> {
   return out;
 }
 
-// ── Causes ───────────────────────────────────────────────────────────────────
+// ── Groups ───────────────────────────────────────────────────────────────────
 
-export interface ParityLine {
+/** How a transaction was sorted on the check (mirrors `lib/accountsPlan.ts`). */
+export type ParityLabel = "extra" | "saved" | "own";
+
+export interface ParityRow {
   label: string;
+  /** "29 Nov · Monzo" and the like. */
+  sub?: string;
   amount: number;
+  /** Set on a transaction row, so the panel can act on it. */
+  flagId?: string;
 }
 
-export interface ParityCause {
-  id: "bills" | "ahead" | "older" | "salary" | "flex" | "carry_in";
-  label: string;
-  /** One plain sentence on why this moves cash without moving the budget. */
-  why: string;
+export type ParityGroupId = "opening" | "payday" | "flex" | "bills" | "older" | "extra" | "saved";
+
+export interface ParityGroup {
+  id: ParityGroupId;
+  title: string;
+  /** One plain sentence: what this is and where to check it. */
+  note: string;
   amount: number;
-  lines: ParityLine[];
+  rows: ParityRow[];
 }
 
 /** Your share of what a row was allocated at — the figure Left to Pay held. */
@@ -149,7 +158,7 @@ const allocatedShare = (data: RentData, month: string, key: string) =>
  * Left-to-Pay window (this month + last month):
  *
  *   inside  — Left to Pay drops by the allocation, cash by the payment, so the
- *             gap is allocated − paid (the Diff in bills that matters here);
+ *             gap is allocated − paid;
  *   ahead   — a later month's bill (rent, paid on payday for next month): cash
  *             goes, nothing in the window drops, so it's −paid;
  *   older   — a bill from before the window: likewise −paid.
@@ -160,21 +169,24 @@ const allocatedShare = (data: RentData, month: string, key: string) =>
 export function billFlows(data: RentData, month: string) {
   const labelOf = labels(data);
   const prev = prevMonth(month);
-  const inside: ParityLine[] = [];
-  const ahead: ParityLine[] = [];
-  const older: ParityLine[] = [];
+  const inside: ParityRow[] = [];
+  const ahead: ParityRow[] = [];
+  const older: ParityRow[] = [];
   const name = (rowMonth: string, key: string) =>
-    rowMonth === month ? labelOf[key] ?? key : `${labelOf[key] ?? key} (${rowMonth})`;
+    rowMonth === month ? labelOf[key] ?? key : `${labelOf[key] ?? key} (${shortMonth(rowMonth)})`;
 
   for (const [rowMonth, matches] of Object.entries(data.reconciled ?? {})) {
     for (const [key, m] of Object.entries(matches)) {
       if (!m?.date || monthOf(m.date) !== month) continue;
       if (!rentMatch(data, rowMonth, key)) continue; // unlinked
-      if (rowMonth > month) ahead.push({ label: name(rowMonth, key), amount: -m.amount });
-      else if (rowMonth < prev) older.push({ label: name(rowMonth, key), amount: -m.amount });
+      const sub = dayMonth(m.date);
+      if (rowMonth > month) ahead.push({ label: name(rowMonth, key), sub, amount: -m.amount });
+      else if (rowMonth < prev) older.push({ label: name(rowMonth, key), sub, amount: -m.amount });
       else {
-        const diff = allocatedShare(data, rowMonth, key) - (m.amount - rentContribution(data, rowMonth, key));
-        if (Math.abs(diff) >= 0.005) inside.push({ label: name(rowMonth, key), amount: diff });
+        const allocated = allocatedShare(data, rowMonth, key);
+        const diff = allocated - (m.amount - rentContribution(data, rowMonth, key));
+        if (Math.abs(diff) >= 0.005)
+          inside.push({ label: name(rowMonth, key), sub: `${gbp(allocated)} set aside · ${gbp(m.amount)} paid`, amount: diff });
       }
     }
   }
@@ -182,8 +194,9 @@ export function billFlows(data: RentData, month: string) {
   for (const [key, item] of Object.entries(data.months?.[month] ?? {})) {
     if (!item?.paid || data.reconciled?.[month]?.[key]) continue;
     const allocated = item.amount ?? 0;
-    const diff = allocated - (item.paid_amount ?? allocated);
-    if (Math.abs(diff) >= 0.005) inside.push({ label: name(month, key), amount: diff });
+    const paid = item.paid_amount ?? allocated;
+    if (Math.abs(allocated - paid) >= 0.005)
+      inside.push({ label: name(month, key), sub: `${gbp(allocated)} set aside · ${gbp(paid)} paid`, amount: allocated - paid });
   }
   return { inside, ahead, older };
 }
@@ -195,18 +208,32 @@ const isSalary = (t: Transaction) =>
 export const salaryCredits = (txs: Transaction[]) =>
   txs.filter((t) => isSalary(t) && dayOf(t.created) >= SALARY_FROM_DAY);
 
-/** Monzo's own Flex repayments — cash leaving for spend counted on schedule. */
-const isFlexRepayment = (t: Transaction) =>
+/** Payments from Monzo to Monzo Flex — scheduled or paid ahead. */
+export const isFlexPayment = (t: Transaction) =>
   t.source === "monzo" && t.amount < 0 && t.description.trim().toLowerCase() === "flex";
 
 const sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-11-29T…" → "29 Nov". */
 export const dayMonth = (iso: string) => `${dayOf(iso)} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+/** "2026-11" → "November". */
+export const monthName = (m: string) => formatMonthLabel(m).split(" ")[0];
+const shortMonth = (m: string) => MONTHS[Number(m.slice(5, 7)) - 1];
 
-// ── Transactions worth a look ────────────────────────────────────────────────
+export const SOURCE_LABEL: Record<string, string> = {
+  monzo: "Monzo",
+  chase: "Chase",
+  santander: "Santander",
+  nationwide: "Nationwide",
+  amex: "AMEX",
+  flex: "Flex",
+};
+const txSub = (t: Transaction) => `${dayMonth(t.created)} · ${SOURCE_LABEL[t.source] ?? t.source}`;
 
-export interface ReviewRow {
+// ── Transactions to sort ─────────────────────────────────────────────────────
+
+export interface SortRow {
+  flagId: string;
   created: string;
   source: string;
   description: string;
@@ -216,17 +243,15 @@ export interface ReviewRow {
 
 /**
  * Rows that moved cash this month without touching the budget or the Rent tab:
- * uncategorised rows and bill payments the Rent tab hasn't linked. They are the
- * likeliest home for an unexplained difference. Not counted as causes — a
- * transfer to savings and a forgotten purchase look the same here — just
- * listed so the gap can be traced.
+ * uncategorised rows and bill payments the Rent tab hasn't linked. Salary and
+ * Flex payments have groups of their own, so they're left out.
  *
- * A transfer between two of your own accounts shows up twice, once each way, and
- * leaves the total untouched, so pairs (same amount, opposite sign, different
- * account, within three days) are dropped.
+ * A move between two of your own accounts — or into a Monzo pot and back —
+ * shows up twice, once each way, and changes nothing, so pairs (same amount,
+ * opposite sign, within three days) are dropped.
  */
-export function reviewRows(data: RentData | undefined, txs: Transaction[]) {
-  // Only the credits the salary cause counts; an early one stays visible here.
+export function sortCandidates(data: RentData | undefined, txs: Transaction[]) {
+  // Only the credits the payday group counts; an early one stays here to sort.
   const salary = new Set(salaryCredits(txs));
   const matched = new Set<string>();
   for (const matches of Object.values(data?.reconciled ?? {}))
@@ -236,7 +261,7 @@ export function reviewRows(data: RentData | undefined, txs: Transaction[]) {
     (t) =>
       Math.abs(t.amount) >= 0.005 &&
       !salary.has(t) &&
-      !isFlexRepayment(t) &&
+      !isFlexPayment(t) &&
       !matched.has(t.flag_id) &&
       (t.category === "Uncategorized" || t.category === RENT_UTILITY_CATEGORY),
   );
@@ -247,23 +272,25 @@ export function reviewRows(data: RentData | undefined, txs: Transaction[]) {
   for (let i = 0; i < rows.length; i++) {
     if (used.has(i) || rows[i].amount <= 0) continue;
     const a = rows[i];
-    const j = rows.findIndex(
-      (b, k) =>
-        !used.has(k) &&
-        k !== i &&
-        b.source !== a.source &&
-        Math.abs(b.amount + a.amount) < 0.005 &&
-        Math.abs(Date.parse(b.created) - Date.parse(a.created)) <= 3 * DAY,
-    );
-    if (j >= 0) {
-      used.add(i).add(j);
+    let best = -1;
+    for (let k = 0; k < rows.length; k++) {
+      const b = rows[k];
+      if (used.has(k) || k === i || Math.abs(b.amount + a.amount) >= 0.005) continue;
+      const gap = Math.abs(Date.parse(b.created) - Date.parse(a.created));
+      if (gap > 3 * DAY) continue;
+      // The closest in time wins, so two same-sized moves days apart pair up right.
+      if (best < 0 || gap < Math.abs(Date.parse(rows[best].created) - Date.parse(a.created))) best = k;
+    }
+    if (best >= 0) {
+      used.add(i).add(best);
       pairs++;
     }
   }
 
-  const left: ReviewRow[] = rows
+  const left: SortRow[] = rows
     .filter((_, i) => !used.has(i))
-    .map((t): ReviewRow => ({
+    .map((t): SortRow => ({
+      flagId: t.flag_id,
       created: t.created,
       source: t.source,
       description: t.description,
@@ -271,7 +298,7 @@ export function reviewRows(data: RentData | undefined, txs: Transaction[]) {
       why: t.category === RENT_UTILITY_CATEGORY ? "unlinked_bill" : "uncategorised",
     }))
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
-  return { rows: left, net: sum(left), transferPairs: pairs };
+  return { rows: left, transferPairs: pairs };
 }
 
 // ── The check ────────────────────────────────────────────────────────────────
@@ -284,12 +311,21 @@ export interface ParityInputs {
   budget: number;
   spent: number;
   transactions: Transaction[];
-  /** Synthetic Flex rows counted as spend this month (Σ |amount|). */
-  flexSpend: number;
-  /** Last month, for the opening figure. Omitted while it's still loading. */
+  flex: {
+    /** Synthetic Flex rows counted as spend this month (Σ |amount|). */
+    counted: number;
+    /** The Repayments-tab schedule for the month, every category (Σ |amount|). */
+    scheduled: number;
+  };
+  /**
+   * The accounts at the end of last month, from the daily balance history
+   * (Marcus included). Absent before the history began — the opening figure is
+   * then estimated from last month's figures instead.
+   */
+  opening?: { accounts: number; day: string };
+  /** Last month, for the estimated opening figure. Omitted while loading. */
   prev?: { remaining: number; transactions: Transaction[] };
-  /** The opening figure has been moved out to savings/investments. */
-  carryInMoved: boolean;
+  labels: Record<string, ParityLabel>;
 }
 
 export type ParityLevel = "ok" | "green" | "orange";
@@ -298,54 +334,89 @@ export interface ParityResult {
   leftToPay: LeftToPay;
   totalBalance: number;
   remaining: number;
+  /** Total Balance − Remaining: positive means the accounts hold more. */
   difference: number;
-  causes: ParityCause[];
+  /** Known causes, biggest first. */
+  groups: ParityGroup[];
   explained: number;
   unexplained: number;
   level: ParityLevel;
-  review: ReturnType<typeof reviewRows>;
-  /** The opening figure, even once moved — the panel offers to undo the tick. */
-  carryIn?: ParityCause;
+  /** Transactions still to sort, biggest first. */
+  toSort: SortRow[];
+  /** Rows sorted as moves between your own accounts — out of every sum. */
+  own: SortRow[];
+  transferPairs: number;
+  /** Unexplained money no transaction here accounts for (a stale balance, Marcus). */
+  untraced: number;
+  /** True when the opening figure is estimated rather than read from history. */
+  openingEstimated: boolean;
 }
 
 /**
- * The opening figure: what the month starts with beyond its budget and bills.
- *
- * Last month's leftover stays in the accounts until it's moved, and the salary
- * that landed late last month funds this month's rent, bills and budget with
- * the rest planned for savings or investments. Until that rest is moved out it
- * sits in the accounts too:
- *
- *   leftover(M−1) + salary(landed in M−1) − bills(M) − budget(M)
- *
- * Bills are what Left to Pay held when the month opened: a bill already paid
- * last month (rent, on payday) at what it cost, the rest at their allocation —
- * any later gap is a flow the `bills` cause picks up.
+ * Rent & bills Left to Pay held when the month began: everything in the window
+ * not yet paid by then, at its allocation. Rent paid on payday before the 1st
+ * is already gone; a bill paid in the month was still owed.
  */
-export function carryIn(inp: ParityInputs): ParityCause | undefined {
-  if (!inp.prev) return undefined;
+function billsOwedAtStart(rent: RentData, month: string) {
+  const start = `${month}-01`;
+  let owed = 0;
+  for (const m of [prevMonth(month), month]) {
+    for (const it of rent.items ?? []) {
+      const match = rentMatch(rent, m, it.key);
+      const cell = rentCell(rent, m, it.key);
+      const paidBefore = match?.date ? match.date < start : cell.paid && m < month;
+      if (!paidBefore) owed += allocatedShare(rent, m, it.key);
+    }
+  }
+  return owed;
+}
+
+/**
+ * What the month started with beyond its bills and budget: money that's yours
+ * to move to savings or investments. Read from the end-of-month balances when
+ * the daily history has them; estimated from last month otherwise:
+ *
+ *   last month's leftover + salary that landed last month − bills − budget
+ */
+export function openingGroup(inp: ParityInputs): ParityGroup | undefined {
   const { rent, month } = inp;
+  const prev = prevMonth(month);
+  const name = monthName(month);
+  if (inp.opening) {
+    const rows: ParityRow[] = [
+      { label: `Your accounts at the end of ${dayMonth(inp.opening.day)}`, sub: "Daily balance history, Marcus included", amount: inp.opening.accounts },
+      { label: `${name} rent & bills still to pay then`, amount: -billsOwedAtStart(rent, month) },
+      { label: `${name} budget`, amount: -inp.budget },
+    ];
+    return {
+      id: "opening",
+      title: `Spare when ${name} began`,
+      note: "Money beyond the month's bills and budget. Move it to savings or investments, then mark that transfer Saved below.",
+      amount: sum(rows),
+      rows,
+    };
+  }
+  if (!inp.prev) return undefined;
+  // Bills at the start, estimated: rent paid before the 1st at its cost, the rest at allocation.
   const start = `${month}-01`;
   let bills = 0;
   for (const it of rent.items ?? []) {
     const m = rentMatch(rent, month, it.key);
-    bills += m?.date && m.date < start
-      ? m.amount - rentContribution(rent, month, it.key)
-      : allocatedShare(rent, month, it.key);
+    bills += m?.date && m.date < start ? m.amount - rentContribution(rent, month, it.key) : allocatedShare(rent, month, it.key);
   }
   const salary = sum(salaryCredits(inp.prev.transactions));
-  const lines: ParityLine[] = [
-    { label: "Last month's leftover", amount: inp.prev.remaining },
-    { label: "Salary landed last month", amount: salary },
-    { label: "This month's bills", amount: -bills },
-    { label: "This month's budget", amount: -inp.budget },
+  const rows: ParityRow[] = [
+    { label: `${monthName(prev)} budget left over`, amount: inp.prev.remaining },
+    { label: `Salary that landed in ${monthName(prev)}`, amount: salary },
+    { label: `${name} rent & bills`, amount: -bills },
+    { label: `${name} budget`, amount: -inp.budget },
   ];
   return {
-    id: "carry_in",
-    label: "Brought into the month",
-    why: "Last month's leftover and the salary not budgeted for this month stay in your accounts until they're moved to savings or investments.",
-    amount: sum(lines),
-    lines,
+    id: "opening",
+    title: `Spare when ${name} began (estimated)`,
+    note: "Worked out from last month, because the daily balance history doesn't reach back that far yet. Next month this uses your real balances.",
+    amount: sum(rows),
+    rows,
   };
 }
 
@@ -355,75 +426,114 @@ export function parity(inp: ParityInputs): ParityResult {
   const totalBalance = inp.accountsTotal - ltp.total;
   const remaining = inp.budget - inp.spent;
   const difference = totalBalance - remaining;
+  const next = monthName(addMonths(month, 1));
 
-  const causes: ParityCause[] = [];
-  const push = (c: Omit<ParityCause, "amount"> & { amount?: number }) => {
-    const amount = c.amount ?? sum(c.lines);
-    if (Math.abs(amount) >= 0.005) causes.push({ ...c, amount });
+  const groups: ParityGroup[] = [];
+  const push = (g: Omit<ParityGroup, "amount">) => {
+    const amount = sum(g.rows);
+    if (g.rows.length && Math.abs(amount) >= 0.005) groups.push({ ...g, amount });
   };
 
-  const flows = billFlows(rent, month);
-  push({
-    id: "bills",
-    label: "Diff in bills",
-    why: "A bill came in above or below what you allocated. Left to Pay drops by the allocation, the account by what was really paid.",
-    lines: flows.inside,
-  });
-  push({
-    id: "ahead",
-    label: "Bills paid ahead",
-    why: "Next month's bills (rent, on payday) have left the accounts but aren't in Left to Pay yet.",
-    lines: flows.ahead,
-  });
-  push({
-    id: "older",
-    label: "Bills for earlier months",
-    why: "A bill from before last month was paid now. It's no longer in Left to Pay, so only the cash moved.",
-    lines: flows.older,
-  });
+  const opening = openingGroup(inp);
+  if (opening && Math.abs(opening.amount) >= 0.005) groups.push(opening);
 
+  const flows = billFlows(rent, month);
   const salary = salaryCredits(inp.transactions);
   push({
-    id: "salary",
-    label: "Next month's salary",
-    why: "Your pay lands before the month ends. It's next month's money, so this month's budget doesn't include it.",
-    lines: salary.map((t) => ({ label: `${t.description} · ${dayMonth(t.created)}`, amount: t.amount })),
-  });
-
-  const flexPaid = -sum(inp.transactions.filter(isFlexRepayment));
-  push({
-    id: "flex",
-    label: "Flex repayments",
-    why: "Flex counts as spend on its repayment schedule. Repaying a different amount than this month's schedule moves cash the budget doesn't see.",
-    lines: [
-      { label: "Repaid to Monzo Flex", amount: -flexPaid },
-      { label: "Counted as spend this month", amount: inp.flexSpend },
+    id: "payday",
+    title: `${next}'s pay, already in`,
+    note: `Salary lands before the month ends, and ${next}'s rent goes out of it straight away. Both belong to ${next}, not this budget.`,
+    rows: [
+      ...salary.map((t) => ({ label: "Salary", sub: txSub(t), amount: t.amount })),
+      ...flows.ahead,
     ],
   });
 
-  const opening = carryIn(inp);
-  if (opening && !inp.carryInMoved && Math.abs(opening.amount) >= 0.005) causes.push(opening);
+  const flexPayments = inp.transactions.filter(isFlexPayment);
+  const paid = -sum(flexPayments);
+  const ahead = paid - inp.flex.scheduled;
+  const outside = inp.flex.scheduled - inp.flex.counted;
+  const flexNote = [
+    `${monthName(month)}'s Flex schedule is ${gbp(inp.flex.scheduled)} (Repayments tab), and ${gbp(inp.flex.counted)} of it counts as budget spend.`,
+    ahead >= 0.5 ? `You paid ${gbp(ahead)} more than the schedule — that's later months paid early.` : "",
+    ahead <= -0.5 ? `${gbp(-ahead)} of the schedule hasn't been paid yet.` : "",
+    outside >= 0.5 ? `${gbp(outside)} is for things outside your budget categories (like Savings).` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (paid >= 0.005 || inp.flex.counted >= 0.005)
+    push({
+      id: "flex",
+      title: "Flex",
+      note: flexNote,
+      rows: [
+        ...flexPayments
+          .slice()
+          .sort((a, b) => a.created.localeCompare(b.created))
+          .map((t) => ({ label: "Paid to Flex", sub: txSub(t), amount: t.amount })),
+        { label: "Counted as budget spend", sub: "Pushed to Monzo from the Repayments tab", amount: inp.flex.counted },
+      ],
+    });
 
-  const explained = sum(causes);
+  push({
+    id: "bills",
+    title: "Bills that came in different",
+    note: "Left to Pay drops by what you set aside; the account by what was really paid.",
+    rows: flows.inside,
+  });
+  push({
+    id: "older",
+    title: "Bills from earlier months",
+    note: "Paid now, for a month already out of Left to Pay.",
+    rows: flows.older,
+  });
+
+  const candidates = sortCandidates(rent, inp.transactions);
+  const labelled = (l: ParityLabel) => candidates.rows.filter((r) => inp.labels[r.flagId] === l);
+  const asRow = (r: SortRow): ParityRow => ({
+    label: r.description,
+    sub: `${dayMonth(r.created)} · ${SOURCE_LABEL[r.source] ?? r.source}`,
+    amount: r.amount,
+    flagId: r.flagId,
+  });
+  push({
+    id: "extra",
+    title: "Extra money in",
+    note: "Paybacks and money back into your accounts that the budget doesn't count.",
+    rows: labelled("extra").map(asRow),
+  });
+  push({
+    id: "saved",
+    title: "Moved to savings, investments or pots",
+    note: "Money that left your accounts on purpose.",
+    rows: labelled("saved").map(asRow),
+  });
+  groups.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+
+  const toSort = candidates.rows.filter((r) => !inp.labels[r.flagId]);
+  const explained = sum(groups);
   const unexplained = difference - explained;
   const level: ParityLevel =
-    Math.abs(unexplained) >= PARITY_TOLERANCE ? "orange" : causes.length ? "green" : "ok";
+    Math.abs(unexplained) >= PARITY_TOLERANCE ? "orange" : groups.length ? "green" : "ok";
 
   return {
     leftToPay: ltp,
     totalBalance,
     remaining,
     difference,
-    causes,
+    groups,
     explained,
     unexplained,
     level,
-    review: reviewRows(rent, inp.transactions),
-    carryIn: opening,
+    toSort,
+    own: labelled("own"),
+    transferPairs: candidates.transferPairs,
+    untraced: unexplained - sum(toSort),
+    openingEstimated: !inp.opening,
   };
 }
 
-/** "+£6.51" / "−£4,128.00" — signed, for cause lines. */
+/** "+£6.51" / "−£4,128.00" — signed. */
 export const signed = (n: number) => `${n < 0 ? "−" : "+"}${gbp(Math.abs(n))}`;
 
 /** "+£7" — signed, whole pounds (rounded, not truncated). */

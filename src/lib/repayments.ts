@@ -184,3 +184,23 @@ export function filterActiveRepayments(
     return splitsOf(r).some((s) => s.date && monthSet.has(s.date.slice(0, 7)));
   });
 }
+
+/**
+ * A month's Flex schedule (Σ split amounts dated in it, positive): `all` is
+ * every purchase, as the Repayments tab totals it; `budget` is only the budget
+ * categories, which is what the synthetic rows push to Monzo as spend.
+ */
+export function flexSchedule(repayments: Repayment[], month: string, budgetCategories: readonly string[]) {
+  const inBudget = new Set(budgetCategories);
+  let all = 0;
+  let budget = 0;
+  for (const r of repayments) {
+    if (r.description === "Flex") continue; // a repayment received, not a purchase
+    for (const s of splitsOf(r)) {
+      if (!s.date || !s.amount || monthOf(s.date) !== month) continue;
+      all += Math.abs(s.amount);
+      if (inBudget.has(r.category)) budget += Math.abs(s.amount);
+    }
+  }
+  return { all: Math.round(all * 100) / 100, budget: Math.round(budget * 100) / 100 };
+}

@@ -14,16 +14,16 @@ import type { SavingsRow } from "../../types/savings";
 import { gbp0 } from "../../lib/format";
 import { currentNetMonthly } from "../../lib/remuneration";
 import ProjectionsTable from "./ProjectionsTable";
-import AccountsPlan from "./AccountsPlan";
+import PaydayPlan from "./PaydayPlan";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
 import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
 import { TrendArt, IN_COLUMN } from "../HeroArt";
 
-// Plan is the year's cash flow; Accounts is where this month's money sits and
-// what each account must hold for its direct debits. Each is a page of its own.
+// Plan is the year's cash flow; Payday is what to do with the next salary and
+// what's spare after it. Each is a page of its own.
 const SECTIONS = [
   { value: "plan", label: "Plan" },
-  { value: "accounts", label: "Accounts" },
+  { value: "payday", label: "Payday" },
 ] as const;
 
 const currentMonth = (() => {
@@ -235,7 +235,7 @@ export default function ProjectionsTab() {
             </div>
 
             {/* Mounted only when shown: it pulls this month's transactions and balances. */}
-            {section.value === "accounts" && <AccountsPlan />}
+            {section.value === "payday" && <PaydayPlan />}
           </div>
         );
       })()}

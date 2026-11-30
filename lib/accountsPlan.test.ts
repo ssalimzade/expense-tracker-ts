@@ -2,15 +2,27 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_DIRECT_DEBITS, sanitizeDirectDebits, sanitizeParitySettings } from "./accountsPlan";
 
 describe("sanitizeParitySettings", () => {
-  it("keeps only real months set to true", () => {
+  it("keeps known labels and true ticks on real months", () => {
     expect(
-      sanitizeParitySettings({ carry_in_moved: { "2026-12": true, "2026-13": true, "2026-11": false, x: true } }),
-    ).toEqual({ carry_in_moved: { "2026-12": true } });
+      sanitizeParitySettings({
+        labels: { abc123: "saved", def: "own", bad: "maybe", "no spaces": "extra" },
+        payday: { "2026-12": { rent: true, amex: false, "BAD ID": true }, "2026-13": { rent: true }, "2026-11": {} },
+        carry_in_moved: { "2026-11": true },
+      }),
+    ).toEqual({ labels: { abc123: "saved", def: "own" }, payday: { "2026-12": { rent: true } } });
+  });
+
+  it("keeps only the last 24 months of ticks", () => {
+    const payday: Record<string, Record<string, boolean>> = {};
+    for (let i = 1; i <= 30; i++) payday[`20${24 + Math.floor((i - 1) / 12)}-${String(((i - 1) % 12) + 1).padStart(2, "0")}`] = { x: true };
+    const kept = Object.keys(sanitizeParitySettings({ payday }).payday);
+    expect(kept).toHaveLength(24);
+    expect(kept[0]).toBe("2024-07");
   });
 
   it("survives garbage", () => {
-    expect(sanitizeParitySettings(null)).toEqual({ carry_in_moved: {} });
-    expect(sanitizeParitySettings("nope")).toEqual({ carry_in_moved: {} });
+    expect(sanitizeParitySettings(null)).toEqual({ labels: {}, payday: {} });
+    expect(sanitizeParitySettings("nope")).toEqual({ labels: {}, payday: {} });
   });
 });
 

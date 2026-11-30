@@ -3,7 +3,7 @@ import { kvGet, kvSet } from "./kv";
 
 /**
  * Two small `app_config` blobs behind the parity check and the Projections
- * "Accounts" view. Both are sanitised on the way in: they are edited from the
+ * "Payday" view. Both are sanitised on the way in: they are edited from the
  * UI, and a malformed entry would otherwise break every page that reads them.
  */
 
@@ -13,18 +13,47 @@ const ACCOUNT_RE = /^[a-z][a-z_]{1,23}$/;
 
 // ── Parity settings ─────────────────────────────────────────────────────────
 
+/**
+ * How a transaction outside the budget was sorted on the Budget tab's check:
+ *   extra — money in that isn't income the budget knows (a payback, a pot
+ *           emptied back into the account): it explains a surplus;
+ *   saved — money out to savings, investments or a pot: it explains a shortfall;
+ *   own   — one side of a move between your own counted accounts (Marcus): it
+ *           cancels out, so it's left out of the sums altogether.
+ */
+export type ParityLabel = "extra" | "saved" | "own";
+const LABELS = new Set<ParityLabel>(["extra", "saved", "own"]);
+
 export interface ParitySettings {
-  /** Months whose opening figure has been moved out to savings/investments. */
-  carry_in_moved: Record<string, boolean>;
+  /** flag_id → how that transaction was sorted. */
+  labels: Record<string, ParityLabel>;
+  /** Payday checklist ticks: month the salary is for → step id → done. */
+  payday: Record<string, Record<string, boolean>>;
 }
 
+const FLAG_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const STEP_RE = /^[a-z0-9_:-]{1,60}$/;
+
 export function sanitizeParitySettings(raw: unknown): ParitySettings {
-  const moved: Record<string, boolean> = {};
-  const src = (raw as Dict | null)?.carry_in_moved;
-  if (src && typeof src === "object") {
-    for (const [m, v] of Object.entries(src as Dict)) if (MONTH_RE.test(m) && v === true) moved[m] = true;
+  const src = (raw ?? {}) as Dict;
+  const labels: Record<string, ParityLabel> = {};
+  if (src.labels && typeof src.labels === "object") {
+    for (const [id, v] of Object.entries(src.labels as Dict).slice(0, 5000))
+      if (FLAG_RE.test(id) && LABELS.has(v as ParityLabel)) labels[id] = v as ParityLabel;
   }
-  return { carry_in_moved: moved };
+  const payday: Record<string, Record<string, boolean>> = {};
+  if (src.payday && typeof src.payday === "object") {
+    // The last two years is plenty; older ticks are history nobody reads.
+    const months = Object.keys(src.payday as Dict).filter((m) => MONTH_RE.test(m)).sort().slice(-24);
+    for (const m of months) {
+      const steps = (src.payday as Dict)[m];
+      if (!steps || typeof steps !== "object") continue;
+      const out: Record<string, boolean> = {};
+      for (const [id, v] of Object.entries(steps as Dict).slice(0, 100)) if (STEP_RE.test(id) && v === true) out[id] = true;
+      if (Object.keys(out).length) payday[m] = out;
+    }
+  }
+  return { labels, payday };
 }
 
 export const loadParitySettings = async (sql: Sql) =>

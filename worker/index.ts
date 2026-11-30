@@ -29,6 +29,7 @@ import {
   savePlanner,
   saveBalance,
   loadAccountBalances,
+  loadBalanceHistory,
   saveWorksheet,
   addRepaymentCategory,
   addDeletedRepayment,
@@ -439,6 +440,13 @@ app.post("/archive/:month/recompute", async (c) => {
 // ── Balance ─────────────────────────────────────────────────────────────────
 // Live per-account balances (auto-fetched default for the balance cards).
 app.get("/account-balances", async (c) => c.json(await loadAccountBalances(sqlOf(c))));
+// End-of-day balances from the daily history, e.g. the month's opening figure.
+app.get("/account-balances/history/:day", async (c) => {
+  const day = c.req.param("day");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day)))
+    return c.json({ detail: "expected YYYY-MM-DD" }, 400);
+  return c.json(await loadBalanceHistory(sqlOf(c), day));
+});
 app.get("/balance/:month", async (c) => {
   const month = c.req.param("month");
   const all = await kvGet<Record<string, any>>(sqlOf(c), "balance_data", {});

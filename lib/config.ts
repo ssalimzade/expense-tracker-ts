@@ -468,6 +468,28 @@ export async function loadAccountBalances(sql: Sql): Promise<Dict> {
   return out;
 }
 
+/**
+ * Each account's balance at the end of `day`, from the daily history the ingest
+ * job writes (one row per source per London day, last run of the day wins). A
+ * source with no row that day falls back to its latest row in the five days
+ * before — a missed run shouldn't drop an account from the opening figure.
+ * `days` says which day each balance actually came from.
+ */
+export async function loadBalanceHistory(sql: Sql, day: string) {
+  const rows = (await sql`
+    SELECT DISTINCT ON (source) source, balance, to_char(day, 'YYYY-MM-DD') AS day
+    FROM account_balance_history
+    WHERE day <= ${day}::date AND day >= ${day}::date - 5
+    ORDER BY source, day DESC`) as { source: string; balance: number; day: string }[];
+  const balances: Record<string, number> = {};
+  const days: Record<string, string> = {};
+  for (const r of rows) {
+    balances[r.source] = Number(r.balance ?? 0);
+    days[r.source] = r.day;
+  }
+  return { day, balances, days };
+}
+
 // ── worksheet ───────────────────────────────────────────────────────────────
 export async function saveWorksheet(sql: Sql, doc: Dict) {
   await kvSet(sql, "worksheet", doc);

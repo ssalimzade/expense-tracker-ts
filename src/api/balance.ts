@@ -33,6 +33,16 @@ export type AccountBalances = Partial<
 
 export const fetchAccountBalances = () => api.get<AccountBalances>("/account-balances");
 
+/** End-of-day balances from the daily history; `days` says which day each came from. */
+export interface BalanceSnapshot {
+  day: string;
+  balances: Partial<Record<string, number>>;
+  days: Partial<Record<string, string>>;
+}
+
+export const fetchBalanceHistory = (day: string) =>
+  api.get<BalanceSnapshot>(`/account-balances/history/${encodeURIComponent(day)}`);
+
 export type BalanceValues = Omit<BalanceData, "month">;
 
 export const fetchBalance = (month: string) =>

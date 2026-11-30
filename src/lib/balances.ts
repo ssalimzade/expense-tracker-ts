@@ -38,3 +38,31 @@ export function effectiveBalance(
 
 export const accountsTotal = (values: BalanceValues, live: AccountBalances, isCurrentMonth: boolean) =>
   ACCOUNT_KEYS.reduce((s, k) => s + effectiveBalance(k, values, live, isCurrentMonth), 0);
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dm = (iso: string) => `${Number(iso.slice(8, 10))} ${SHORT_MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+const pounds = (n: number) => `${n < 0 ? "−" : ""}£${Math.round(Math.abs(n)).toLocaleString("en-GB")}`;
+
+/**
+ * Balances that can't be trusted right now, in words: a live feed more than two
+ * days old ("Nationwide from 26 Nov"), or a card typed in by hand that no
+ * longer matches the bank ("Monzo typed in as £99, bank says £2,090"). Either
+ * one quietly skews Total Balance and everything built on it.
+ */
+export function balanceWarnings(values: BalanceValues, live: AccountBalances, now = new Date()): string[] {
+  const cutoff = new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const out: string[] = [];
+  for (const k of AUTO_SOURCES) {
+    const label = ACCOUNT_LABEL[k];
+    const bank = live[k];
+    if (values[`${k}_manual`]) {
+      const typed = values[k] ?? 0;
+      if (typeof bank === "number" && Math.abs(typed - bank) >= 1)
+        out.push(`${label} typed in as ${pounds(typed)}, bank says ${pounds(bank)}`);
+      continue;
+    }
+    const asOf = live.as_of?.[k];
+    if (asOf && asOf < cutoff) out.push(`${label} from ${dm(asOf)}`);
+  }
+  return out;
+}

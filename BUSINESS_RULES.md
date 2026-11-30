@@ -44,28 +44,45 @@ The code is in `src/lib/parity.ts` and the panel sits under the balance cards.
 - The check runs for the **current month only**. Past months keep stored
   balances, so checking them would be meaningless.
 
-Known (green) causes:
+The panel leads with one sentence ("Your accounts hold £38 more than your
+budget says"), then **To sort**, then **Already explained**. Every explained
+figure must be checkable somewhere else: a balance on a day, a payment in the
+bank app, a line in the Repayments or Rent tab. No formula the user can't verify.
 
-| Cause | Amount | Why it's a gap |
+Already explained (each group expands to its rows):
+
+| Group | Amount | Why it's a gap |
 |---|---|---|
-| Diff in bills | allocated − paid, for bills of this month or last month paid this month | Left to Pay drops by the allocation; the account drops by what was paid |
-| Bills paid ahead | −paid, for a later month's bill paid this month (rent on payday) | The cash has gone, but the bill isn't in Left to Pay yet |
-| Bills for earlier months | −paid, for a bill from before last month | Only the cash moved |
-| Next month's salary | + "BLOOM LP WAGES" credits dated the 15th or later | It's next month's money |
-| Flex repayments | Flex spend counted this month − Monzo "Flex" debits | Flex counts as spend on its schedule, not when it's repaid |
-| Brought into the month | last month's leftover + salary landed last month − this month's bills − this month's budget | Stays in the accounts until moved to savings or investments; the **Moved** tick clears it |
+| Spare when the month began | accounts at the end of last month (daily history, Marcus as last month saved it) − rent & bills still owed then − this month's budget | Money beyond the month's plan; it's yours to move out. Estimated from last month (leftover + salary landed − bills − budget) only until the history reaches back |
+| Next month's pay, already in | + "BLOOM LP WAGES" credits dated the 15th or later, − later months' bills paid this month (rent on payday) | Both belong to next month |
+| Flex | − every Monzo payment to Flex this month (listed), + what the budget counts (the synthetic rows) | The note compares against the Repayments-tab schedule, so paying ahead and Flex outside the budget categories (Savings) are named |
+| Bills that came in different | allocated − paid, for bills of this month or last month paid this month | Left to Pay drops by the allocation; the account by what was paid |
+| Bills from earlier months | −paid | Only the cash moved |
+| Extra money in / Moved to savings, investments or pots | the rows sorted that way | Sorted by you, see below |
 
-Pot settlements are not a cause. Pot money isn't in these accounts.
+Pot settlements are not a cause. Pot money isn't in these accounts (Monzo's
+balance excludes pots).
 
-**Worth a look**: uncategorised rows, and Rent & Utilities rows the Rent tab
-didn't link. These are listed under the panel but not counted, because a
-transfer to savings and a forgotten purchase look the same. Transfers between
-your own accounts (same amount, opposite sign, different account, within 3
-days) cancel out and are hidden. The usual fix is to categorise a refund or
-payback into the category it offsets.
+**To sort**: uncategorised rows and Rent & Utilities rows the Rent tab didn't
+link. Each has three one-tap answers:
 
-Balances more than two days old are named in the panel, because a frozen feed
-skews the check.
+- **Refund / Spending** → pick a category. The row is categorised (this row
+  only, no merchant rule), so it moves into the budget and the gap closes.
+- **Extra money** (money in) or **Saved / pot** (money out) → explained.
+- **My own account** → a move to or from a counted account (Marcus). It
+  cancels out, so it is left out of every sum. It can be undone from the list.
+
+Labels are stored by `flag_id` in `app_config.parity_settings.labels`.
+
+Moves between your own accounts, and in and out of Monzo pots, show up twice
+(same amount, opposite sign, within 3 days, closest in time pairs first). They
+cancel out and are hidden; only the count is shown.
+
+Whatever is unexplained but not covered by any row to sort is called out as
+"not tied to any transaction". That almost always means a balance is wrong, so
+the panel names the suspects: a live feed more than two days old, or a card
+typed in by hand that no longer matches the bank ("Monzo typed in as £99, bank
+says £2,090").
 
 ## Total costs
 
@@ -103,8 +120,8 @@ That total includes rent and the pot set-asides, trued up for pot settlements.
 
 Whatever budget is left at the end of a month doesn't stay in the accounts. It
 goes to savings or investments, as planned in Projections. Until it has been
-moved, it is an explained (green) part of any difference: "last month's
-leftover, waiting to move".
+moved, it shows as "Spare when the month began". Moving it out is sorted as
+**Saved** on the Budget tab, which offsets it.
 
 ## Direct debits
 
@@ -127,19 +144,45 @@ Rent is a manual payment on payday, and the pots are money you move yourself.
 
 ## Daily history
 
-- Account balances are saved once per day and kept for **180 days**.
+- Account balances are saved once per day and kept for **180 days**. The
+  Budget tab reads the last day of the previous month as the month's opening
+  balance (`GET /account-balances/history/:day`).
 - Category spend is **not** snapshotted, because it can always be recalculated
   from the stored transactions.
 
-### The Accounts view (Projections → Accounts)
+## Payday (Projections → Payday)
 
-- **Do the balances cover it?** This shows accounts − bills still to pay −
-  budget left, which is the same difference the Budget tab checks. The view
-  only calls it "spare" when that difference is fully explained. If any of it
-  is unexplained, it says so and points to the Budget tab.
-- **What each account needs**: the unpaid direct debits due before the next
-  payday. Before salary lands, that's this month's. After it lands, next
-  month's are added too.
+What you do with each salary, in order:
+
+1. Salary lands in Monzo (BLOOM LP WAGES).
+2. Pay rent (£1,900, ticks itself once the Rent tab links it).
+3. Fill the bill pots (Hot Water); tick them in the Rent tab.
+4. Top up each account that pays direct debits: the debits due before the next
+   payday (the rest of this month's, all of next month's) minus what the
+   account already holds. An account that already has enough ticks itself.
+5. Pay off AMEX from Monzo, at month end or the start of the month. Most
+   spending goes on AMEX, but that stops in December 2026.
+6. Home contribution, savings and investments, as planned in the Savings tab.
+7. Keep the rest of this month's budget and next month's budget.
+8. Whatever is left is **spare**: excess goes to savings or investments. Some
+   is parked in Marcus and other accounts.
+
+**Spare** = every account now (Marcus in, AMEX owed out) [+ the salary, if it
+hasn't landed] − bills still owed this month − next month's rent, pots and
+bills not yet paid − planned transfers not yet ticked − the rest of this
+month's budget − next month's budget + next month's Flex already paid early −
+next month's Flex outside the budget categories. Top-ups and AMEX are moves
+between counted accounts, so they don't change it.
+
+Which payday is shown: once the salary has landed, the next month's. In the
+first ten days of a month, still this month's (the salary landed late last
+month). Otherwise, the coming one, with the salary expected from Projections
+or the Salary tab.
+
+Ticks are stored per salary month in `app_config.parity_settings.payday`.
+
+### Direct debits in the app
+
 - **Where a debit's amount comes from**: a Rent-tab bill (this follows the Rent
   tab's amount and paid tick), a budget category (EE → Mobile), or a fixed
   amount (subscriptions).
@@ -147,11 +190,12 @@ Rent is a manual payment on payday, and the pots are money you move yourself.
   month contains its "shows in the bank as" text as a whole word ("EE" never
   matches "COFFEE"). A fixed debit with no text counts as gone once its day
   passes.
+- Edited under Payday → Direct debits: one line each, tap to change or delete.
 - The list is stored in `app_config.direct_debits` and starts from the table
   above until it's first saved.
 
 ## Where things live
 
-- The planning features (whether the balances cover the month, and how much
-  each account needs for its direct debits) live in **Projections → Accounts**,
-  next to Projections → Plan. There are already enough tabs, so no new ones.
+- The payday checklist, what's spare, and the direct debits live in
+  **Projections → Payday**, next to Projections → Plan. There are already
+  enough tabs, so no new ones.

@@ -10,14 +10,22 @@ import {
 import { createPortal } from "react-dom";
 import { useBalance, useSaveBalance, useAccountBalances } from "../../hooks/useBalance";
 import { useRent } from "../../hooks/useRent";
-import { useParitySettings, useSaveParitySettings } from "../../hooks/usePlan";
-import { usePreviousMonth } from "../../hooks/useParityCheck";
+import { useParitySettings, useUpdateParitySettings } from "../../hooks/usePlan";
+import { useFlexSchedule, useOpeningBalances, usePreviousMonth } from "../../hooks/useParityCheck";
+import { useSetCategory } from "../../hooks/useTransactions";
 import MoneyInput from "../MoneyInput";
 import ParityPanel from "./ParityPanel";
 import { gbp, gbp0, formatMonthLabel, toMonthKey } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
-import { diffInBills as diffInBillsFor, leftToPay as leftToPayFor, parity, dayMonth, type DiffPart } from "../../lib/parity";
-import { AUTO_SOURCES, effectiveBalance, isAutoSource } from "../../lib/balances";
+import {
+  diffInBills as diffInBillsFor,
+  leftToPay as leftToPayFor,
+  parity,
+  type DiffPart,
+  type ParityLabel,
+  type SortRow,
+} from "../../lib/parity";
+import { balanceWarnings, effectiveBalance, isAutoSource } from "../../lib/balances";
 import { addMonths } from "../../lib/savingsGoal";
 import type { Transaction } from "../../types/transaction";
 import type { BalanceValues } from "../../api/balance";
@@ -343,13 +351,16 @@ export interface BudgetFigures {
   flexSpend: number;
 }
 
+const EMPTY_LABELS: Record<string, ParityLabel> = {};
+
 export default function BalanceSection({ month, figures }: { month: string; figures: BudgetFigures }) {
   const query = useBalance(month);
   const rentQuery = useRent();
   const accountsQuery = useAccountBalances();
   const save = useSaveBalance(month);
   const paritySettings = useParitySettings();
-  const saveParity = useSaveParitySettings();
+  const updateParity = useUpdateParitySettings();
+  const setCategory = useSetCategory(month);
   const [draft, setDraft] = useState<BalanceValues>(DEFAULTS);
   // Which month the draft holds. Until it matches, the draft is DEFAULTS (or the
   // last month's figures), and the parity check must not read it.
@@ -368,6 +379,8 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   // past month keeps whatever was recorded for it.
   const isCurrentMonth = month === toMonthKey(new Date());
   const previous = usePreviousMonth(isCurrentMonth ? month : null);
+  const opening = useOpeningBalances(isCurrentMonth ? month : null);
+  const flexSchedule = useFlexSchedule(isCurrentMonth ? month : null);
   const live = accountsQuery.data ?? {};
 
   // Auto "diff in bills" = for every bill actually PAID this month, the gap
@@ -433,11 +446,17 @@ export default function BalanceSection({ month, figures }: { month: string; figu
 
   // Remaining should equal Total Balance (BUSINESS_RULES.md). Only the current
   // month has live balances, so only it can be checked.
-  const carryInMoved = !!paritySettings.data?.carry_in_moved[month];
   // Wait for every input: a check run on half-loaded figures (Marcus still 0,
   // last month not in yet) would flash a false orange.
   const parityReady =
-    isCurrentMonth && !!rentQuery.data && draftMonth === month && !!accountsQuery.data && previous !== undefined;
+    isCurrentMonth &&
+    !!rentQuery.data &&
+    draftMonth === month &&
+    !!accountsQuery.data &&
+    previous !== undefined &&
+    opening !== undefined &&
+    flexSchedule !== undefined &&
+    !paritySettings.isLoading;
   const parityResult =
     parityReady && rentQuery.data
       ? parity({
@@ -447,27 +466,25 @@ export default function BalanceSection({ month, figures }: { month: string; figu
           budget: figures.budget,
           spent: figures.spent,
           transactions: figures.transactions,
-          flexSpend: figures.flexSpend,
+          flex: { counted: figures.flexSpend, scheduled: flexSchedule?.all ?? 0 },
+          opening: opening ?? undefined,
           prev: previous ?? undefined,
-          carryInMoved,
+          labels: paritySettings.data?.labels ?? EMPTY_LABELS,
         })
       : undefined;
-  const toggleCarryIn = (moved: boolean) => {
-    // Saving without the loaded settings would wipe every other month's tick.
-    if (!paritySettings.data) return;
-    const current = paritySettings.data.carry_in_moved;
-    const { [month]: _drop, ...rest } = current;
-    saveParity.mutate({ carry_in_moved: moved ? { ...rest, [month]: true } : rest });
-  };
-  // A live figure more than two days old is called out — Nationwide stopped
-  // updating mid-migration, and a frozen balance skews the check silently.
-  const staleCutoff = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
-  const stale: string[] = [];
-  for (const k of AUTO_SOURCES) {
-    const asOf = live.as_of?.[k];
-    if (draft[`${k}_manual`] || !asOf || asOf >= staleCutoff) continue;
-    stale.push(`${ITEMS.find((i) => i.key === k)?.label ?? k} ${dayMonth(asOf)}`);
-  }
+  const label = (flagId: string, l: ParityLabel | null) =>
+    updateParity.mutate((s) => {
+      const { [flagId]: _drop, ...rest } = s.labels;
+      void _drop;
+      return { ...s, labels: l ? { ...rest, [flagId]: l } : rest };
+    });
+  // A refund or a forgotten purchase goes into the budget itself: this row only,
+  // no merchant rule — one payback from a friend says nothing about the next.
+  const categorise = (row: SortRow, subcategory: string) =>
+    setCategory.mutate({ flagId: row.flagId, description: row.description, subcategory, oneTime: true });
+  // Called out in the check: a stale feed or a typed-in figure the bank no
+  // longer agrees with skews it silently.
+  const stale = balanceWarnings(draft, live);
 
   const renderCard = ({ key, label }: (typeof ITEMS)[number]) => {
     const val = effectiveValue(key);
@@ -561,10 +578,10 @@ export default function BalanceSection({ month, figures }: { month: string; figu
       {parityResult && (
         <ParityPanel
           result={parityResult}
-          carryInMoved={carryInMoved}
-          canToggleCarryIn={paritySettings.isSuccess}
-          onToggleCarryIn={toggleCarryIn}
           stale={stale}
+          onLabel={label}
+          onCategorise={categorise}
+          canEdit={paritySettings.isSuccess}
         />
       )}
     </div>

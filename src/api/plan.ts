@@ -1,8 +1,13 @@
 import { api } from "./client";
 
 /** Mirrors `lib/accountsPlan.ts`. */
+export type ParityLabel = "extra" | "saved" | "own";
+
 export interface ParitySettings {
-  carry_in_moved: Record<string, boolean>;
+  /** flag_id → how that transaction was sorted on the Budget tab's check. */
+  labels: Record<string, ParityLabel>;
+  /** Payday checklist ticks: month the salary is for → step id → done. */
+  payday: Record<string, Record<string, boolean>>;
 }
 
 export type DebitSource =
