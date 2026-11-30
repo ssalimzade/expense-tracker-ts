@@ -224,6 +224,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   monzo: "Monzo",
   chase: "Chase",
   santander: "Santander",
+  lloyds: "Lloyds",
   nationwide: "Nationwide",
   amex: "AMEX",
   flex: "Flex",

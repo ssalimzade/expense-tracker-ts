@@ -89,11 +89,11 @@ export interface DirectDebit {
   day?: number;
 }
 
-/** BUSINESS_RULES.md — the three Lloyds ones sit on Nationwide until Lloyds is live. */
+/** BUSINESS_RULES.md, "Direct debits". */
 export const DEFAULT_DIRECT_DEBITS: DirectDebit[] = [
-  { id: "council_tax", label: "Council Tax", account: "nationwide", source: { kind: "rent", key: "council_tax" } },
-  { id: "ee", label: "EE", account: "nationwide", source: { kind: "category", name: "Mobile" }, match: "EE" },
-  { id: "water", label: "Thames Water", account: "nationwide", source: { kind: "rent", key: "water" } },
+  { id: "council_tax", label: "Council Tax", account: "lloyds", source: { kind: "rent", key: "council_tax" } },
+  { id: "ee", label: "EE", account: "lloyds", source: { kind: "category", name: "Mobile" }, match: "EE" },
+  { id: "water", label: "Thames Water", account: "lloyds", source: { kind: "rent", key: "water" } },
   { id: "wifi", label: "Wifi", account: "santander", source: { kind: "rent", key: "wifi" } },
   { id: "energy", label: "Energy", account: "santander", source: { kind: "rent", key: "energy" } },
 ];

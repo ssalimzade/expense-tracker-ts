@@ -8,6 +8,7 @@ const LABELS: Record<string, string> = {
   chase: "Chase",
   monzo: "Monzo",
   santander: "Santander",
+  lloyds: "Lloyds",
   nationwide: "Nationwide",
 };
 

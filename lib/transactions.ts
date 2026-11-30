@@ -38,7 +38,7 @@ const MONTH_TABLES = [
   "chase_transactions",
   "amex_transactions",
   "santander_transactions",
-  "nationwide_transactions",
+  "lloyds_transactions",
 ];
 const ALL_TABLES = [
   "monzo_transactions",
@@ -46,7 +46,7 @@ const ALL_TABLES = [
   "chase_transactions",
   "amex_transactions",
   "santander_transactions",
-  "nationwide_transactions",
+  "lloyds_transactions",
 ];
 
 /**

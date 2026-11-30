@@ -15,12 +15,12 @@ import { addMonths } from "./savingsGoal";
  * following payday.
  */
 
-/** Accounts a direct debit can come from. Lloyds joins this list when it's live. */
+/** Accounts a direct debit can come from. */
 export const DEBIT_ACCOUNTS = [
   { key: "monzo", label: "Monzo" },
   { key: "chase", label: "Chase" },
   { key: "santander", label: "Santander" },
-  { key: "nationwide", label: "Nationwide" },
+  { key: "lloyds", label: "Lloyds" },
 ] as const;
 
 export const debitAccountLabel = (key: string) =>
@@ -104,7 +104,7 @@ export function resolveDebit(d: DirectDebit, month: string, inp: NeedsInput): Du
 export function accountNeeds(inp: NeedsInput): AccountNeed[] {
   const months = inp.salaryLanded ? [inp.month, addMonths(inp.month, 1)] : [inp.month];
   const known = new Set<string>(DEBIT_ACCOUNTS.map((a) => a.key));
-  // Accounts in use that aren't in the list yet (e.g. a debit saved on Lloyds
+  // Accounts in use that aren't in the list yet (e.g. a debit saved on a new bank
   // before the code knows it) still get a card rather than vanishing.
   const keys = [...DEBIT_ACCOUNTS.map((a) => a.key as string), ...inp.debits.map((d) => d.account).filter((k) => !known.has(k))];
   return [...new Set(keys)].map((key) => {

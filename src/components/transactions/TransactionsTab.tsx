@@ -8,7 +8,7 @@ import { Card, QueryState } from "../common";
 import TransactionTable, { SourceBadge } from "./TransactionTable";
 import Select, { type SelectOption } from "../Select";
 
-const SOURCES: Source[] = ["monzo", "amex", "chase", "santander", "nationwide"];
+const SOURCES: Source[] = ["monzo", "amex", "chase", "santander", "lloyds"];
 
 const CATEGORY_OPTIONS: SelectOption[] = [
   { value: "", label: "All categories" },

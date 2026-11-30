@@ -383,14 +383,14 @@ export const BALANCE_KEYS = [
   "monzo",
   "chase",
   "santander",
-  "nationwide",
+  "lloyds",
   "amex",
   "diff_in_bills",
   "diff_in_bills_manual",
   "monzo_manual",
   "chase_manual",
   "santander_manual",
-  "nationwide_manual",
+  "lloyds_manual",
   "amex_manual",
 ];
 export async function saveBalance(sql: Sql, month: string, values: Dict) {
@@ -474,13 +474,21 @@ export async function loadAccountBalances(sql: Sql): Promise<Dict> {
  * source with no row that day falls back to its latest row in the five days
  * before — a missed run shouldn't drop an account from the opening figure.
  * `days` says which day each balance actually came from.
+ *
+ * Lloyds replaced Nationwide on 2026-11-30 and took its money, so Nationwide's
+ * rows are read as Lloyds' — otherwise any day before the switch would open
+ * with nothing in that account. On a day with both, Lloyds' own row wins.
  */
 export async function loadBalanceHistory(sql: Sql, day: string) {
   const rows = (await sql`
-    SELECT DISTINCT ON (source) source, balance, to_char(day, 'YYYY-MM-DD') AS day
-    FROM account_balance_history
-    WHERE day <= ${day}::date AND day >= ${day}::date - 5
-    ORDER BY source, day DESC`) as { source: string; balance: number; day: string }[];
+    SELECT DISTINCT ON (account) account AS source, balance, to_char(day, 'YYYY-MM-DD') AS day
+    FROM (
+      SELECT CASE source WHEN 'nationwide' THEN 'lloyds' ELSE source END AS account,
+             source, balance, day
+      FROM account_balance_history
+      WHERE day <= ${day}::date AND day >= ${day}::date - 5
+    ) h
+    ORDER BY account, day DESC, (source = 'lloyds') DESC`) as { source: string; balance: number; day: string }[];
   const balances: Record<string, number> = {};
   const days: Record<string, string> = {};
   for (const r of rows) {

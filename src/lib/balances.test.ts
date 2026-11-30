@@ -12,8 +12,8 @@ describe("balanceWarnings", () => {
   });
 
   it("calls out a live feed more than two days old", () => {
-    const w = balanceWarnings(values(), { nationwide: 138, as_of: { nationwide: "2026-11-26", monzo: "2026-11-29" } }, NOW);
-    expect(w).toEqual(["Nationwide from 26 Nov"]);
+    const w = balanceWarnings(values(), { lloyds: 138, as_of: { lloyds: "2026-11-26", monzo: "2026-11-29" } }, NOW);
+    expect(w).toEqual(["Lloyds from 26 Nov"]);
   });
 
   it("is quiet when a typed-in figure matches", () => {

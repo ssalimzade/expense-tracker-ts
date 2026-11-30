@@ -1,10 +1,12 @@
-// "hsbc" and "barclays" are retired accounts; their rows still carry the name.
+// "hsbc", "barclays" and "nationwide" are retired accounts; their rows still
+// carry the name (Nationwide's live on in lloyds_transactions).
 export type Source =
   | "monzo"
   | "flex"
   | "amex"
   | "chase"
   | "santander"
+  | "lloyds"
   | "nationwide"
   | "hsbc"
   | "barclays";

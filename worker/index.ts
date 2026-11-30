@@ -78,14 +78,14 @@ const BALANCE_DEFAULTS = {
   monzo: 0,
   chase: 0,
   santander: 0,
-  nationwide: 0,
+  lloyds: 0,
   amex: 0,
   diff_in_bills: 0,
   diff_in_bills_manual: false,
   monzo_manual: false,
   chase_manual: false,
   santander_manual: false,
-  nationwide_manual: false,
+  lloyds_manual: false,
   amex_manual: false,
 };
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -454,10 +454,15 @@ app.get("/balance/:month", async (c) => {
   // Santander replaced HSBC. Months saved before the switch hold the figure as
   // `hsbc`, so it is read as Santander's — dropping it would quietly lower
   // those months' Total Balance. The next save writes it back as `santander`.
-  const { hsbc, hsbc_manual, ...saved } = all[month] ?? {};
+  const { hsbc, hsbc_manual, nationwide, nationwide_manual, ...saved } = all[month] ?? {};
   if (hsbc !== undefined && saved.santander === undefined) {
     saved.santander = hsbc;
     saved.santander_manual = Boolean(hsbc_manual);
+  }
+  // Likewise Lloyds replaced Nationwide (November 2026).
+  if (nationwide !== undefined && saved.lloyds === undefined) {
+    saved.lloyds = nationwide;
+    saved.lloyds_manual = Boolean(nationwide_manual);
   }
   return c.json({ month, ...BALANCE_DEFAULTS, ...saved });
 });

@@ -11,7 +11,7 @@ The Budget tab's numbers have to agree with each other. The rule is:
 - **Budget** covers the spending categories only (`MAIN_CATEGORIES`). Rent and
   bills are not part of it.
 - **Total Balance** is every account added up (Marcus, Monzo, Chase,
-  Santander, Nationwide, AMEX) minus **Left to Pay**. Left to Pay is the rent
+  Santander, Lloyds, AMEX) minus **Left to Pay**. Left to Pay is the rent
   and bills still unpaid for this month and last month, counting only your
   share.
 - **Remaining** (budget minus spent) must **equal Total Balance**. Spending in a
@@ -100,8 +100,9 @@ That total includes rent and the pot set-asides, trued up for pot settlements.
 - Bill-pot money does not sit in Marcus.
 - The other accounts come from the live feed (`account_balances`), refreshed by
   the ingestion job in the Financial Analysis repo.
-- Nationwide is being replaced by **Lloyds**. That migration is a separate,
-  later piece of work.
+- **Lloyds** replaced Nationwide (closed, November 2026). Nationwide's balance
+  history is read as Lloyds', so the account keeps one timeline; its old
+  transactions still show as Nationwide.
 
 ## Salary and rent timing
 

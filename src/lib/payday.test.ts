@@ -33,7 +33,7 @@ const RENT: RentData = {
 
 const DEBITS: DirectDebit[] = [
   { id: "wifi", label: "Wifi", account: "santander", source: { kind: "rent", key: "wifi" } },
-  { id: "council_tax", label: "Council Tax", account: "nationwide", source: { kind: "rent", key: "council_tax" } },
+  { id: "council_tax", label: "Council Tax", account: "lloyds", source: { kind: "rent", key: "council_tax" } },
 ];
 
 const salary = (created: string): Transaction => ({
@@ -61,7 +61,7 @@ const base = (over: Partial<PaydayInputs> = {}): PaydayInputs => ({
   debits: DEBITS,
   budgets: { current: { Groceries: 300 }, next: { Groceries: 1000 } },
   remainingThisMonth: 0,
-  balances: { savings: 500, monzo: 2000, santander: 10, nationwide: 200, amex: -300 },
+  balances: { savings: 500, monzo: 2000, santander: 10, lloyds: 200, amex: -300 },
   planFor: (m) => (m === "2026-12" ? { home: 200, savings: 0, investments: 0 } : { home: 0, savings: 0, investments: 0 }),
   expectedSalary: 4100,
   flex: { paidThisMonth: 0, scheduledThisMonth: 0, next: { all: 0, budget: 0 } },
@@ -79,7 +79,7 @@ describe("paydayPlan", () => {
       ["rent", "Pay rent", 1900, true],
       ["pot:hot_water", "Hot Water pot", 45, false],
       ["topup:santander", "Move £22 to Santander", 22, false],
-      ["topup:nationwide", "Nationwide has enough", 132, true],
+      ["topup:lloyds", "Lloyds has enough", 132, true],
       ["amex", "Pay off AMEX", 300, false],
       ["home", "Home contribution", 200, false],
     ]);

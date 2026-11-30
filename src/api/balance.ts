@@ -7,25 +7,25 @@ export interface BalanceData {
   chase: number;
   amex: number;
   santander: number;
-  nationwide: number;
+  lloyds: number;
   diff_in_bills: number;
   diff_in_bills_manual: boolean;
   monzo_manual: boolean;
   chase_manual: boolean;
   santander_manual: boolean;
-  nationwide_manual: boolean;
+  lloyds_manual: boolean;
   amex_manual: boolean;
 }
 
 /**
- * Live account balances keyed by source (monzo/chase/santander/nationwide/amex).
+ * Live account balances keyed by source (monzo/chase/santander/lloyds/amex).
  *
  * `amex` already has the pending charges folded in; `amex_pending` is that
  * adjustment on its own, so the card can explain why it differs from the
  * figure the AMEX app shows.
  */
 export type AccountBalances = Partial<
-  Record<"monzo" | "chase" | "santander" | "nationwide" | "amex" | "amex_pending", number>
+  Record<"monzo" | "chase" | "santander" | "lloyds" | "amex" | "amex_pending", number>
 > & {
   /** "YYYY-MM-DD" each balance is valid for, by source. */
   as_of?: Partial<Record<string, string>>;

@@ -1,7 +1,7 @@
 import type { AccountBalances, BalanceValues } from "../api/balance";
 
 /** Cards whose default value is the live account balance (updated by the ingest job). */
-export const AUTO_SOURCES = ["monzo", "chase", "santander", "nationwide", "amex"] as const;
+export const AUTO_SOURCES = ["monzo", "chase", "santander", "lloyds", "amex"] as const;
 export type AutoSource = (typeof AUTO_SOURCES)[number];
 export const isAutoSource = (k: string): k is AutoSource => (AUTO_SOURCES as readonly string[]).includes(k);
 
@@ -14,7 +14,7 @@ export const ACCOUNT_LABEL: Record<AccountKey, string> = {
   monzo: "Monzo",
   chase: "Chase",
   santander: "Santander",
-  nationwide: "Nationwide",
+  lloyds: "Lloyds",
   amex: "AMEX",
 };
 
@@ -45,7 +45,7 @@ const pounds = (n: number) => `${n < 0 ? "−" : ""}£${Math.round(Math.abs(n)).
 
 /**
  * Balances that can't be trusted right now, in words: a live feed more than two
- * days old ("Nationwide from 26 Nov"), or a card typed in by hand that no
+ * days old ("Lloyds from 26 Nov"), or a card typed in by hand that no
  * longer matches the bank ("Monzo typed in as £99, bank says £2,090"). Either
  * one quietly skews Total Balance and everything built on it.
  */

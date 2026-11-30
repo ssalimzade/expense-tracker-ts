@@ -265,7 +265,7 @@ type BalanceCardKey =
   | "monzo"
   | "chase"
   | "santander"
-  | "nationwide"
+  | "lloyds"
   | "amex"
   | "diff_in_bills";
 
@@ -276,7 +276,7 @@ const ITEMS: { key: BalanceCardKey; label: string }[] = [
   { key: "monzo", label: "Monzo" },
   { key: "chase", label: "Chase" },
   { key: "santander", label: "Santander" },
-  { key: "nationwide", label: "Nationwide" },
+  { key: "lloyds", label: "Lloyds" },
   { key: "amex", label: "AMEX" },
   { key: "diff_in_bills", label: "Diff in bills" },
 ];
@@ -287,13 +287,13 @@ const DEFAULTS: BalanceValues = {
   chase: 0,
   amex: 0,
   santander: 0,
-  nationwide: 0,
+  lloyds: 0,
   diff_in_bills: 0,
   diff_in_bills_manual: false,
   monzo_manual: false,
   chase_manual: false,
   santander_manual: false,
-  nationwide_manual: false,
+  lloyds_manual: false,
   amex_manual: false,
 };
 
@@ -399,7 +399,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   // still owed from last month (mirrors the rent table's Total column "… left").
   // Shown as a negative because it reduces the money you actually have.
   const leftToPay = useMemo(() => leftToPayFor(rentQuery.data, month), [rentQuery.data, month]);
-  const leftToPayValue = -leftToPay.total; // negative in the card
+  const leftToPayValue = leftToPay.total ? -leftToPay.total : 0; // negative in the card (never "−0")
 
   // The AMEX balance counts charges the issuer has not posted yet, so the card
   // deliberately reads lower than the AMEX app does. Say so, rather than leave

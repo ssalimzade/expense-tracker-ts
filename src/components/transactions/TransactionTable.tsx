@@ -22,6 +22,7 @@ const SOURCE_COLORS: Record<string, string> = {
   hsbc: "#b3a089",
   santander: "#c29a8f",
   nationwide: "#93a97c",
+  lloyds: "#5f9e74",
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -33,6 +34,7 @@ const SOURCE_LABELS: Record<string, string> = {
   hsbc: "HSBC",
   santander: "Santander",
   nationwide: "Nationwide",
+  lloyds: "Lloyds",
 };
 
 /** Bank name on a neutral chip with its dot — shared with the hidden-rows panel. */

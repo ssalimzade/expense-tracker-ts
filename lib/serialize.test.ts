@@ -56,11 +56,13 @@ describe("which rows come back", () => {
         tx({ table: "chase_transactions", created: at("2026-03-03"), description: "B" }),
         tx({ table: "amex_transactions", created: at("2026-03-04"), description: "C" }),
         tx({ table: "santander_transactions", created: at("2026-03-05"), description: "D" }),
-        tx({ table: "nationwide_transactions", created: at("2026-03-05"), description: "F" }),
+        tx({ table: "lloyds_transactions", created: at("2026-03-05"), description: "F" }),
         tx({ table: "flex_transactions", created: at("2026-03-06"), description: "E" }),
         // Retired: its rows were copied into santander_transactions, so reading
         // it as well would list every one of them twice.
         tx({ table: "hsbc_transactions", created: at("2026-03-05"), description: "G" }),
+        // Retired: now a view over lloyds_transactions, so the same rows again.
+        tx({ table: "nationwide_transactions", created: at("2026-03-05"), description: "H" }),
       ],
       "2026-03",
     );
