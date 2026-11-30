@@ -347,27 +347,28 @@ export interface BudgetFigures {
  */
 function ParityCheck({ gap }: { gap: number }) {
   const ok = gap === 0;
+  const tone = ok
+    ? { box: "from-[#8fae73]/15 to-[#8fae73]/5 ring-[#8fae73]/40", dot: "bg-[#8fae73]", text: "text-[#5d7a45] dark:text-[#a9c48f]" }
+    : { box: "from-[#d9a86a]/15 to-[#d9a86a]/5 ring-[#d9a86a]/40", dot: "bg-[#d9a86a]", text: "text-[#8a5a1c] dark:text-[#e8c38f]" };
+  // Message and amount sit together in the middle — never flung to opposite edges.
   return (
-    <div
-      className={`flex items-center gap-3 rounded-2xl px-4 py-3 ring-1 ${
-        ok ? "bg-[#8fae73]/10 ring-[#8fae73]/40" : "bg-[#d9a86a]/10 ring-[#d9a86a]/40"
-      }`}
-    >
-      <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${ok ? "bg-[#8fae73]" : "bg-[#d9a86a]"}`}
-        aria-hidden
-      >
+    <div className={`flex items-center justify-center gap-3 rounded-2xl bg-gradient-to-r px-4 py-3 ring-1 ${tone.box}`}>
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white shadow-sm ${tone.dot}`} aria-hidden>
         {ok ? "✓" : "!"}
       </span>
-      <p className={`min-w-0 flex-1 text-sm font-semibold ${ok ? "text-[#5d7a45] dark:text-[#a9c48f]" : "text-[#8a5a1c] dark:text-[#e8c38f]"}`}>
-        {ok ? "Accounts match the budget" : `Accounts hold ${gap > 0 ? "more" : "less"} than the budget`}
+      <p className={`text-sm font-semibold ${tone.text}`}>
+        {ok ? (
+          "Accounts match the budget"
+        ) : (
+          <>
+            Accounts hold{" "}
+            <span className="rounded-lg bg-white/60 px-1.5 py-0.5 text-base font-extrabold tabular-nums dark:bg-black/20">
+              {gbp0(Math.abs(gap))}
+            </span>{" "}
+            {gap > 0 ? "more" : "less"} than the budget
+          </>
+        )}
       </p>
-      {!ok && (
-        <span className="shrink-0 text-lg font-extrabold tabular-nums text-[#8a5a1c] dark:text-[#e8c38f]">
-          {gap > 0 ? "+" : "−"}
-          {gbp0(Math.abs(gap))}
-        </span>
-      )}
     </div>
   );
 }
