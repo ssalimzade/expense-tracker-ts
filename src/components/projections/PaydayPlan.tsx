@@ -496,10 +496,10 @@ function PaydayMonth({
 
   return (
     <div className="space-y-4">
-      <div className="grid items-start gap-4 lg:grid-cols-[1fr_22rem]">
-        <div className="space-y-4">
+      {/* Accounts and payday side by side, always the same height. */}
+      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
           {/* Every account: how the month ended, and what it should hold on the 1st. */}
-          <section className={`${SURFACE} overflow-hidden`}>
+          <section className={`${SURFACE} flex flex-col overflow-hidden`}>
             <div className="px-4 pt-4 sm:px-6">
               <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">Accounts</p>
               <p className="text-[11px] leading-snug text-gray-400">
@@ -512,14 +512,15 @@ function PaydayMonth({
               <span className="text-right">{onLabel}</span>
               <span className="hidden lg:block">Notes</span>
             </div>
-            <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+            {/* Rows share out any spare height, so Total sits level with the payday card's foot. */}
+            <ul className="flex flex-1 flex-col divide-y divide-gray-100 dark:divide-gray-800">
               {alloc.accounts.map((a) => {
                 const k = a.key as AccountKey;
                 const typed = typedIn(k);
                 const b = bank(k);
                 const short = a.plan > 0.5 && a.plan < a.minimum - 0.5;
                 return (
-                  <li key={k} className="py-3">
+                  <li key={k} className="flex flex-1 flex-col justify-center py-3">
                     <div className={ROW}>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{a.label}</span>
@@ -580,34 +581,8 @@ function PaydayMonth({
             </div>
           </section>
 
-          <section className={`${SURFACE} overflow-hidden`}>
-            <button
-              type="button"
-              onClick={() => setShowDebits((v) => !v)}
-              aria-expanded={showDebits}
-              aria-controls={showDebits ? debitsId : undefined}
-              className="flex w-full items-center gap-3 px-4 py-3 text-left sm:px-6"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-gray-800 dark:text-gray-100">Direct debits</span>
-                <span className="block text-[11px] text-gray-400">
-                  {debits.data!.length} set up · which account each comes out of decides the top-ups
-                </span>
-              </span>
-              <svg viewBox="0 0 16 16" fill="currentColor" className={`h-4 w-4 text-gray-400 transition-transform ${showDebits ? "rotate-180" : ""}`} aria-hidden>
-                <path d="M4.2 6.2a.75.75 0 0 1 1.06 0L8 8.94l2.74-2.74a.75.75 0 1 1 1.06 1.06l-3.27 3.27a.75.75 0 0 1-1.06 0L4.2 7.26a.75.75 0 0 1 0-1.06Z" />
-              </svg>
-            </button>
-            {showDebits && (
-              <div id={debitsId} className="border-t border-gray-100 dark:border-gray-800">
-                <DebitsEditor debits={debits.data!} rent={rent.data!} needsInput={needsInput} month={target} />
-              </div>
-            )}
-          </section>
-        </div>
-
         {/* Payday, and what the accounts should hold on the 1st once it's done. */}
-        <section className={`${SURFACE} overflow-hidden lg:sticky lg:top-4`}>
+        <section className={`${SURFACE} flex flex-col overflow-hidden`}>
           <p className="px-4 pt-3 text-sm font-semibold text-gray-800 dark:text-gray-100 sm:px-6">{targetName}'s payday</p>
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
             {steps.map((s) => (
@@ -627,7 +602,7 @@ function PaydayMonth({
             const row = "flex items-baseline justify-between gap-3";
             const op = "inline-block w-4 text-gray-400";
             return (
-              <div className="m-3 rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 dark:bg-gray-800/40 dark:ring-gray-800">
+              <div className="m-3 mt-auto rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 dark:bg-gray-800/40 dark:ring-gray-800">
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">On {onLabel}</p>
                 <div className="mt-2 space-y-1 text-sm tabular-nums text-gray-600 dark:text-gray-300">
                   <p className={row}>
@@ -683,6 +658,31 @@ function PaydayMonth({
           })()}
         </section>
       </div>
+
+      <section className={`${SURFACE} overflow-hidden`}>
+        <button
+          type="button"
+          onClick={() => setShowDebits((v) => !v)}
+          aria-expanded={showDebits}
+          aria-controls={showDebits ? debitsId : undefined}
+          className="flex w-full items-center gap-3 px-4 py-3 text-left sm:px-6"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-gray-800 dark:text-gray-100">Direct debits</span>
+            <span className="block text-[11px] text-gray-400">
+              {debits.data!.length} set up · which account each comes out of decides the top-ups
+            </span>
+          </span>
+          <svg viewBox="0 0 16 16" fill="currentColor" className={`h-4 w-4 text-gray-400 transition-transform ${showDebits ? "rotate-180" : ""}`} aria-hidden>
+            <path d="M4.2 6.2a.75.75 0 0 1 1.06 0L8 8.94l2.74-2.74a.75.75 0 1 1 1.06 1.06l-3.27 3.27a.75.75 0 0 1-1.06 0L4.2 7.26a.75.75 0 0 1 0-1.06Z" />
+          </svg>
+        </button>
+        {showDebits && (
+          <div id={debitsId} className="border-t border-gray-100 dark:border-gray-800">
+            <DebitsEditor debits={debits.data!} rent={rent.data!} needsInput={needsInput} month={target} />
+          </div>
+        )}
+      </section>
 
       {onRemove && (
         <p className="text-center">
