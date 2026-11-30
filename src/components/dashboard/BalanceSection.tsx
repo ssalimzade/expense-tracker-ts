@@ -352,17 +352,17 @@ function ParityCheck({ gap }: { gap: number }) {
     : { box: "from-[#d9a86a]/15 to-[#d9a86a]/5 ring-[#d9a86a]/40", dot: "bg-[#d9a86a]", text: "text-[#8a5a1c] dark:text-[#e8c38f]" };
   // Message and amount sit together in the middle — never flung to opposite edges.
   return (
-    <div className={`flex items-center justify-center gap-3 rounded-2xl bg-gradient-to-r px-4 py-3 ring-1 ${tone.box}`}>
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white shadow-sm ${tone.dot}`} aria-hidden>
+    <div className={`mx-auto flex w-fit max-w-full items-center gap-2 rounded-full bg-gradient-to-r py-1 pl-1 pr-3 ring-1 ${tone.box}`}>
+      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${tone.dot}`} aria-hidden>
         {ok ? "✓" : "!"}
       </span>
-      <p className={`text-sm font-semibold ${tone.text}`}>
+      <p className={`text-xs font-semibold ${tone.text}`}>
         {ok ? (
           "Accounts match the budget"
         ) : (
           <>
             Accounts hold{" "}
-            <span className="rounded-lg bg-white/60 px-1.5 py-0.5 text-base font-extrabold tabular-nums dark:bg-black/20">
+            <span className="font-extrabold tabular-nums">
               {gbp0(Math.abs(gap))}
             </span>{" "}
             {gap > 0 ? "more" : "less"} than the budget
