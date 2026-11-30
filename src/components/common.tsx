@@ -48,13 +48,31 @@ export function QueryState({
   return <>{children}</>;
 }
 
-/** The app's "Export CSV" button, the same on every tab. Hidden on phones. */
-export function ExportCsvButton({ onClick, label = "Export CSV" }: { onClick: () => void; label?: string }) {
+/**
+ * Each tab's own accent for its action buttons, taken from its hero: Budget's
+ * indigo; tabs without a hero (Transactions) use the app's primary button.
+ */
+export const ACTION_TONE = {
+  budget: "bg-gradient-to-br from-[#6366f1] to-[#4f46e5] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-[#4f46e5]/25 ring-1 ring-white/10 transition hover:-translate-y-px hover:shadow-lg hover:shadow-[#4f46e5]/35",
+  neutral:
+    "bg-gray-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-black/10 transition hover:-translate-y-px hover:bg-gray-800 hover:shadow-lg dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100",
+} as const;
+
+/** The app's "Export CSV" button, in the tab's own colours. Hidden on phones. */
+export function ExportCsvButton({
+  onClick,
+  label = "Export CSV",
+  tone = "neutral",
+}: {
+  onClick: () => void;
+  label?: string;
+  tone?: keyof typeof ACTION_TONE;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="hidden items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-500 to-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 ring-1 ring-white/10 transition hover:-translate-y-px hover:shadow-lg hover:shadow-indigo-500/30 active:translate-y-0 sm:flex"
+      className={`hidden items-center gap-1.5 rounded-full active:translate-y-0 sm:flex ${ACTION_TONE[tone]}`}
     >
       <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
         <path d="M8 1a.75.75 0 0 1 .75.75v6.69l1.97-1.97a.75.75 0 1 1 1.06 1.06L8.53 10.78a.75.75 0 0 1-1.06 0L4.22 7.53a.75.75 0 0 1 1.06-1.06L7.25 8.44V1.75A.75.75 0 0 1 8 1ZM1.5 13.25a.75.75 0 0 1 .75-.75h11.5a.75.75 0 0 1 0 1.5H2.25a.75.75 0 0 1-.75-.75Z" />

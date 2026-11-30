@@ -38,7 +38,7 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
               Saving…
             </span>
           )}
-          <ExportCsvButton onClick={exportCsv} />
+          <ExportCsvButton onClick={exportCsv} tone="budget" />
         </div>
       </div>
       <CategoryBreakdownTable
