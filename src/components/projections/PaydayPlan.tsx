@@ -2,28 +2,48 @@ import { useId, useState } from "react";
 import { useTransactions } from "../../hooks/useTransactions";
 import { useBudget } from "../../hooks/useBudget";
 import { useRent } from "../../hooks/useRent";
-import { useBalance, useAccountBalances } from "../../hooks/useBalance";
+import { useBalance, useAccountBalances, useBalanceHistory } from "../../hooks/useBalance";
 import { useDirectDebits, useParitySettings, useUpdateParitySettings } from "../../hooks/usePlan";
 import { useSavings } from "../../hooks/useSavings";
 import { useProjections } from "../../hooks/useProjections";
 import { useRemuneration } from "../../hooks/useRemuneration";
 import { useRepayments } from "../../hooks/useRepayments";
 import { budgetTotal } from "../../hooks/useParityCheck";
-import { ACCOUNT_KEYS, balanceWarnings, effectiveBalance } from "../../lib/balances";
-import { isFlexPayment, monthName } from "../../lib/parity";
-import { paydayPlan, type PaydayStep } from "../../lib/payday";
-import { flexSchedule } from "../../lib/repayments";
+import type { PaydayEdits, ParitySettings } from "../../api/plan";
+import { ACCOUNT_KEYS, ACCOUNT_LABEL, balanceWarnings, effectiveBalance, isAutoSource, type AccountKey } from "../../lib/balances";
+import { dayMonth, isFlexPayment, monthName } from "../../lib/parity";
+import { flexAhead, paydayPlan, type PaydayStep, type PaydayTopup } from "../../lib/payday";
+import { flexDueIn, flexSchedule } from "../../lib/repayments";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { totalSpend } from "../../lib/spend";
 import { addMonths } from "../../lib/savingsGoal";
 import { gbp0, londonToday } from "../../lib/format";
 import { MAIN_CATEGORIES } from "../../types/categories";
 import { QueryState } from "../common";
+import MoneyInput from "../MoneyInput";
+import { cardStyle } from "../dashboard/BalanceSection";
 import DebitsEditor from "./DebitsEditor";
 
 const SURFACE = "rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800";
+const LABEL = "text-xs font-bold uppercase tracking-[0.14em] text-gray-400";
+const CARD =
+  "relative rounded-2xl ring-1 before:absolute before:inset-x-5 before:top-0 before:h-1 before:rounded-b-full px-2 py-2 text-center sm:px-4 sm:py-4";
 const GOOD = "text-[#5d7a45] dark:text-[#a9c48f]";
 const BAD = "text-[#c9584f] dark:text-[#e8938a]";
+
+/** The pages there are until one is added: November is where planning starts. */
+const DEFAULT_MONTHS = ["2026-11", "2026-12", "2027-01"];
+
+const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const short = (m: string) => SHORT[Number(m.slice(5, 7)) - 1];
+
+/** "2026-11" → "2026-11-30". */
+const lastDay = (m: string) => {
+  const [y, mm] = m.split("-").map(Number);
+  return `${m}-${String(new Date(y, mm, 0).getDate()).padStart(2, "0")}`;
+};
+
+const signed = (n: number) => `${n < 0 ? "−" : ""}${gbp0(Math.abs(n))}`;
 
 function Check({ done }: { done: boolean }) {
   return (
@@ -58,8 +78,7 @@ function StepRow({ step, onToggle, disabled }: { step: PaydayStep; onToggle: () 
     </>
   );
   // Steps the app can see for itself aren't ticked by hand.
-  if (step.auto)
-    return <li className="flex items-center gap-3 px-4 py-3 sm:px-6">{body}</li>;
+  if (step.auto) return <li className="flex items-center gap-3 px-4 py-3 sm:px-6">{body}</li>;
   return (
     <li>
       <button
@@ -76,34 +95,219 @@ function StepRow({ step, onToggle, disabled }: { step: PaydayStep; onToggle: () 
   );
 }
 
+/** One account the top-ups fill: the balance to leave it on, and the move that gets it there. */
+function TopupRow({
+  t,
+  onTarget,
+  onToggle,
+  disabled,
+}: {
+  t: PaydayTopup;
+  onTarget: (v: number | null) => void;
+  onToggle: () => void;
+  disabled: boolean;
+}) {
+  const below = t.target < t.minimum - 0.5;
+  // "Dec: Wifi £32 · Energy £55; Jan: Wifi £32 · Energy £55"
+  const months = [...new Set(t.due.map((d) => d.month))];
+  const why = months
+    .map(
+      (m) =>
+        `${months.length > 1 ? `${short(m)}: ` : ""}${t.due
+          .filter((d) => d.month === m)
+          .map((d) => `${d.debit.label} ${gbp0(d.amount)}`)
+          .join(" · ")}${months.length > 1 ? "" : ` (${short(m)})`}`,
+    )
+    .join("; ");
+  return (
+    <li className="px-4 py-3 sm:px-6">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-gray-800 dark:text-gray-100">{t.label}</span>
+          <span className="block text-[11px] text-gray-400">has {gbp0(t.balance)}</span>
+        </span>
+        <label className="flex shrink-0 flex-col items-end">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Leave it on</span>
+          <MoneyInput
+            value={t.target}
+            onCommit={(v) => onTarget(v === 0 || Math.abs(v - t.minimum) < 0.5 ? null : v)}
+            ariaLabel={`Balance to leave in ${t.label}`}
+            className="!w-24 !rounded-lg !bg-gray-50 !text-right !font-semibold ring-1 ring-gray-200 dark:!bg-gray-800 dark:ring-gray-700"
+          />
+        </label>
+        {t.covered ? (
+          <span className="flex w-28 shrink-0 items-center justify-end gap-2 text-sm font-semibold text-gray-400">
+            Has enough <Check done />
+          </span>
+        ) : (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={t.done}
+            disabled={disabled}
+            onClick={onToggle}
+            className="flex w-28 shrink-0 items-center justify-end gap-2 rounded-xl py-1 text-right disabled:opacity-60"
+          >
+            <span className="leading-tight">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-gray-400">Move</span>
+              <span className={`block text-sm font-bold tabular-nums ${t.done ? "text-gray-400 line-through" : "text-gray-900 dark:text-white"}`}>
+                {gbp0(t.move)}
+              </span>
+            </span>
+            <Check done={t.done} />
+          </button>
+        )}
+      </div>
+      <p className={`mt-1.5 text-[11px] leading-snug ${below ? BAD : "text-gray-400"}`}>
+        {t.minimum > 0.5 ? (
+          <>
+            {below ? `${gbp0(t.minimum - t.target)} below the minimum of ` : "Minimum "}
+            <span className="font-semibold">{gbp0(t.minimum)}</span> — for {why}
+          </>
+        ) : (
+          "Nothing due from it before the next payday"
+        )}
+        {t.chosen && (
+          <>
+            {" · "}
+            <button type="button" className="font-semibold underline" onClick={() => onTarget(null)} disabled={disabled}>
+              {t.minimum > 0.5 ? "back to the minimum" : "remove"}
+            </button>
+          </>
+        )}
+      </p>
+    </li>
+  );
+}
+
 /**
- * Projections → Payday: what to do with the salary, step by step, and what's
- * spare once rent, bills, AMEX, the Savings-tab plan and the budget are covered.
+ * Projections → Payday: a page per month. At the end of a month the next one
+ * is planned — the balances you're starting from, next month's repayments,
+ * what to move where, and what's spare once everything is covered.
  */
 export default function PaydayPlan() {
-  // One London date for everything, so the month and the day never disagree.
   const today = londonToday();
-  const month = today.slice(0, 7);
-  const next = addMonths(month, 1);
+  const current = today.slice(0, 7);
+  const settings = useParitySettings();
+  const update = useUpdateParitySettings();
+  const [picked, setPicked] = useState<string | null>(null);
+
+  // Until the 10th, last month's page is still the live one: its salary landed
+  // late last month and its plan is still playing out.
+  const live = Number(today.slice(8, 10)) <= 10 ? addMonths(current, -1) : current;
+  const saved = settings.data?.paydayMonths ?? [];
+  const base = saved.length ? saved : DEFAULT_MONTHS;
+  const months = [...new Set([...base, ...(live >= base[0] ? [live] : [])])].sort();
+  const month = picked && months.includes(picked) ? picked : months.includes(live) ? live : months[months.length - 1];
+  const last = months[months.length - 1];
+
+  const editMonths = (next: string[]) => update.mutate((s) => ({ ...s, paydayMonths: next }));
+  const add = () => {
+    const next = addMonths(last, 1);
+    editMonths([...months, next]);
+    setPicked(next);
+  };
+  const removeLast = () => {
+    editMonths(months.slice(0, -1));
+    if (month === last) setPicked(months[months.length - 2]);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+        {months.map((m) => {
+          const active = m === month;
+          return (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setPicked(m)}
+              aria-pressed={active}
+              className={`shrink-0 rounded-2xl px-4 py-2 text-left transition ${
+                active
+                  ? "bg-gray-900 text-white shadow-md dark:bg-white dark:text-gray-900"
+                  : "bg-white text-gray-700 ring-1 ring-gray-200 hover:ring-gray-300 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-800"
+              }`}
+            >
+              <span className="block text-sm font-bold">
+                {short(m)} <span className={`text-[11px] font-normal tabular-nums ${active ? "opacity-60" : "text-gray-400"}`}>{m.slice(0, 4)}</span>
+              </span>
+              <span className={`block text-[11px] ${active ? "opacity-60" : "text-gray-400"}`}>
+                {m === live ? "now · " : ""}plans {short(addMonths(m, 1))}
+              </span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={add}
+          disabled={!settings.isSuccess}
+          aria-label={`Add ${monthName(addMonths(last, 1))}`}
+          title={`Add ${monthName(addMonths(last, 1))}`}
+          className="flex w-12 shrink-0 items-center justify-center rounded-2xl text-xl font-semibold text-gray-400 ring-1 ring-dashed ring-gray-300 hover:text-gray-600 disabled:opacity-50 dark:ring-gray-700"
+        >
+          +
+        </button>
+      </div>
+
+      <QueryState isLoading={settings.isLoading} error={settings.error}>
+        {settings.data && (
+          <PaydayMonth
+            key={month}
+            month={month}
+            today={today}
+            settings={settings.data}
+            update={update.mutate}
+            canEdit={settings.isSuccess}
+            onRemove={month === last && months.length > 1 && month > live ? removeLast : undefined}
+          />
+        )}
+      </QueryState>
+    </div>
+  );
+}
+
+function PaydayMonth({
+  month,
+  today,
+  settings,
+  update,
+  canEdit,
+  onRemove,
+}: {
+  month: string;
+  today: string;
+  settings: ParitySettings;
+  update: (fn: (s: ParitySettings) => ParitySettings) => void;
+  canEdit: boolean;
+  onRemove?: () => void;
+}) {
+  const current = today.slice(0, 7);
+  const target = addMonths(month, 1);
+  const past = month < current;
+  // Where the balances come from: a month that's over has its end-of-month
+  // figures; the current one, or one still to come, starts from today's.
+  const from = past ? month : current;
   const tx = useTransactions(month);
   const budget = useBudget(month);
-  const nextBudget = useBudget(next);
+  const nextBudget = useBudget(target);
   const rent = useRent();
-  const balance = useBalance(month);
-  const live = useAccountBalances();
+  const balance = useBalance(from);
+  const liveQ = useAccountBalances();
+  const history = useBalanceHistory(past ? lastDay(month) : null);
   const debits = useDirectDebits();
   const savings = useSavings();
   const projections = useProjections();
   const remuneration = useRemuneration();
   const repayments = useRepayments();
-  const settings = useParitySettings();
-  const update = useUpdateParitySettings();
   const [showMaths, setShowMaths] = useState(false);
   const [showDebits, setShowDebits] = useState(false);
+  const [showFlex, setShowFlex] = useState(false);
   const mathsId = useId();
   const debitsId = useId();
+  const flexId = useId();
 
-  const queries = [tx, budget, nextBudget, rent, balance, live, debits, savings, projections, remuneration, repayments, settings];
+  const queries: { isLoading: boolean; error: Error | null }[] = [tx, budget, nextBudget, rent, balance, liveQ, debits, savings, projections, remuneration, repayments, history];
   const error = queries.find((q) => q.error)?.error ?? null;
   if (queries.some((q) => q.isLoading) || error)
     return (
@@ -114,58 +318,106 @@ export default function PaydayPlan() {
 
   const { month: _m, ...values } = balance.data!;
   void _m;
+  const live = liveQ.data!;
+  const edits: PaydayEdits = settings.paydayEdits[target] ?? {};
+
+  // What each card shows by itself: the bank's figure (or the Budget tab's,
+  // where it's typed in there), unless it was typed over here.
+  const fetched = (k: AccountKey): number => {
+    if (!past) return effectiveBalance(k, values, live, true);
+    const end = history.data?.balances[k];
+    if (isAutoSource(k) && !values[`${k}_manual`] && typeof end === "number") return end;
+    return values[k] ?? 0;
+  };
   const balances: Record<string, number> = {};
-  for (const k of ACCOUNT_KEYS) balances[k] = effectiveBalance(k, values, live.data!, true);
+  for (const k of ACCOUNT_KEYS) balances[k] = edits.balances?.[k] ?? fetched(k);
+  const total = ACCOUNT_KEYS.reduce((s, k) => s + balances[k], 0);
+
   const transactions = tx.data!;
   const budgets = { current: budget.data?.budgets ?? {}, next: nextBudget.data?.budgets ?? {} };
   const savingsRow = (m: string) => (savings.data ?? []).find((r) => r.start_date.slice(0, 7) === m);
-  const projected = (projections.data ?? []).find((p) => p.month === next)?.salary ?? 0;
+  const projected = (projections.data ?? []).find((p) => p.month === target)?.salary ?? 0;
   const reps = repayments.data ?? [];
+  // How far into the month the balances are: today, its end, or not started.
+  const day = month === current ? Number(today.slice(8, 10)) : past ? 31 : 0;
+  const flex = {
+    paidThisMonth: -transactions.filter(isFlexPayment).reduce((s, t) => s + t.amount, 0),
+    scheduledThisMonth: flexSchedule(reps, month, MAIN_CATEGORIES).all,
+    next: flexSchedule(reps, target, MAIN_CATEGORIES),
+  };
 
   const plan = paydayPlan({
     month,
-    today,
+    day,
     transactions,
     rent: rent.data!,
     debits: debits.data!,
     budgets,
-    remainingThisMonth: budgetTotal(budgets.current) - totalSpend(transactions),
+    // A month that's over has nothing left to spend; what it didn't is in the balances.
+    remainingThisMonth: past ? 0 : budgetTotal(budgets.current) - totalSpend(transactions),
     balances,
+    targets: edits.targets,
     planFor: (m) => {
       const r = savingsRow(m);
       return { home: r?.home_contributions ?? 0, savings: r?.savings ?? 0, investments: r?.investments ?? 0 };
     },
     expectedSalary: projected > 0 ? projected : currentNetMonthly(remuneration.data ?? []),
-    flex: {
-      paidThisMonth: -transactions.filter(isFlexPayment).reduce((s, t) => s + t.amount, 0),
-      scheduledThisMonth: flexSchedule(reps, month, MAIN_CATEGORIES).all,
-      next: flexSchedule(reps, next, MAIN_CATEGORIES),
-    },
-    // Ticks belong to the month the salary is for.
-    ticksFor: (m) => settings.data?.payday[m] ?? {},
+    flex,
+    ticksFor: (m) => settings.payday[m] ?? {},
   });
-  const steps = plan.steps;
+
   const toggle = (id: string) =>
-    update.mutate((s) => {
-      const forMonth = { ...(s.payday[plan.target] ?? {}) };
+    update((s) => {
+      const forMonth = { ...(s.payday[target] ?? {}) };
       if (forMonth[id]) delete forMonth[id];
       else forMonth[id] = true;
-      return { ...s, payday: { ...s.payday, [plan.target]: forMonth } };
+      return { ...s, payday: { ...s.payday, [target]: forMonth } };
+    });
+  const edit = (kind: keyof PaydayEdits, key: string, value: number | null) =>
+    update((s) => {
+      const e: PaydayEdits = { ...(s.paydayEdits[target] ?? {}) };
+      const map = { ...(e[kind] ?? {}) };
+      if (value == null) delete map[key];
+      else map[key] = value;
+      if (Object.keys(map).length) e[kind] = map;
+      else delete e[kind];
+      const all = { ...s.paydayEdits };
+      if (e.balances || e.targets) all[target] = e;
+      else delete all[target];
+      return { ...s, paydayEdits: all };
     });
 
-  const warnings = balanceWarnings(values, live.data!);
-  const done = steps.filter((s) => s.done).length;
+  const name = monthName(month);
+  const targetName = monthName(target);
+  const steps = plan.steps;
+  const topups = plan.topups;
+  const ticks = [...steps, ...topups];
+  const done = ticks.filter((s) => s.done).length;
   const spare = plan.spare;
-  const short = spare < -0.5;
-  const targetName = monthName(plan.target);
+  const isShort = spare < -0.5;
+  const toMove = topups.filter((t) => !t.done).reduce((s, t) => s + t.move, 0);
+  const warnings = past ? [] : balanceWarnings(values, live).filter((w) => !Object.keys(edits.balances ?? {}).some((k) => w.startsWith(ACCOUNT_LABEL[k as AccountKey])));
+
+  const flexItems = flexDueIn(reps, target);
+  const flexTotal = flex.next.all;
+  const { paidEarly } = flexAhead(flex);
+  const salary = steps.find((s) => s.id === "salary")!;
+
+  const balancesNote =
+    month === current
+      ? "Live from your banks — tap a figure to change it"
+      : past
+        ? `As they were at the end of ${name}`
+        : `Today's — ${name}'s aren't in yet`;
+
   const needsInput = {
     debits: debits.data!,
     rent: rent.data!,
     budgets,
     transactions,
     month,
-    today: Number(today.slice(8, 10)),
-    salaryLanded: plan.target !== month,
+    today: day,
+    salaryLanded: true,
     balances,
   };
 
@@ -174,45 +426,179 @@ export default function PaydayPlan() {
       {/* The answer first: what's spare after everything. */}
       <section className={`${SURFACE} p-5 sm:p-6`}>
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">
-          {targetName} payday · {done} of {steps.length} done
+          End of {name} · planning {targetName} · {done} of {ticks.length} done
         </p>
-        <p className={`mt-2 text-3xl font-extrabold tabular-nums tracking-tight ${short ? BAD : "text-gray-900 dark:text-white"}`}>
+        <p className={`mt-2 text-3xl font-extrabold tabular-nums tracking-tight ${isShort ? BAD : "text-gray-900 dark:text-white"}`}>
           {gbp0(Math.abs(spare))}
         </p>
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-          {short
-            ? `short once ${targetName}'s plan is covered — trim the budget or the savings plan.`
+          {isShort
+            ? `short once ${targetName} is covered — trim the budget or the savings plan.`
             : plan.mode === "upcoming"
-              ? `should be spare after payday — for savings or investments.`
-              : `spare after everything — move it to savings or investments.`}
+              ? `should be spare once ${targetName}'s salary is in — for savings or investments.`
+              : `spare once ${targetName} is covered — move it to savings or investments.`}
+        </p>
+        <p className="mt-2 text-xs text-gray-400">
+          {targetName}'s salary: {salary.done ? `${gbp0(salary.amount)} — ${salary.detail}` : `not in yet — counted at ${gbp0(salary.amount)}`}
         </p>
         {warnings.length > 0 && (
           <p className="mt-3 rounded-xl bg-[#d9a86a]/10 px-3 py-2 text-xs text-[#8a5a1c] dark:text-[#e8c38f]">
-            Worked out from your balance cards — check these first: {warnings.join("; ")}.
+            Check these balances first: {warnings.join("; ")}.
           </p>
         )}
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-          <div className="h-full rounded-full bg-[#8fae73] transition-all" style={{ width: `${steps.length ? (done / steps.length) * 100 : 0}%` }} />
+          <div className="h-full rounded-full bg-[#8fae73] transition-all" style={{ width: `${ticks.length ? (done / ticks.length) * 100 : 0}%` }} />
         </div>
       </section>
 
-      {/* The checklist */}
+      {/* Where the money is now. */}
+      <section className="space-y-2">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className={LABEL}>Balances</p>
+            <p className="text-[11px] text-gray-400">{balancesNote}</p>
+          </div>
+          <p className="text-right">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-gray-400">Total</span>
+            <span className="text-base font-bold tabular-nums text-gray-900 dark:text-white">{signed(total)}</span>
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
+          {ACCOUNT_KEYS.map((k) => {
+            const v = balances[k];
+            const typed = edits.balances?.[k] != null;
+            const { text, bg, border } = cardStyle(v);
+            return (
+              <div key={k} className={`${CARD} ${border} ${bg}`}>
+                <p className="text-[10px] font-medium uppercase leading-tight tracking-wider text-gray-500 dark:text-gray-400 sm:text-xs">
+                  {ACCOUNT_LABEL[k]}
+                </p>
+                <MoneyInput
+                  value={v}
+                  // Typing the fetched figure back in, or clearing it, goes back to fetching.
+                  onCommit={(n) => edit("balances", k, n === 0 || Math.abs(n - fetched(k)) < 0.5 ? null : n)}
+                  allowNegative
+                  ariaLabel={`${ACCOUNT_LABEL[k]} balance`}
+                  className={`mt-1.5 !w-full !text-base !font-bold !tracking-tight sm:!text-2xl lg:!text-xl xl:!text-2xl ${text}`}
+                />
+                {typed ? (
+                  <button
+                    type="button"
+                    onClick={() => edit("balances", k, null)}
+                    disabled={!canEdit}
+                    title={`Back to ${gbp0(fetched(k))}`}
+                    className="mt-0.5 text-[10px] font-semibold text-gray-400 underline hover:text-gray-600"
+                  >
+                    edited · reset
+                  </button>
+                ) : (
+                  <p className="mt-0.5 text-[10px] text-gray-300 dark:text-gray-600">{k === "savings" ? "from Budget" : "auto"}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
+        {/* Next month's Flex, straight off the Repayments tab. */}
+        <section className="self-start">
+          <p className={`${LABEL} mb-2`}>{targetName} repayments</p>
+          {(() => {
+            const { text, bg, border } = cardStyle(0, true);
+            const still = Math.max(0, flexTotal - paidEarly);
+            return (
+              <div className={`${CARD} ${border} ${bg} !px-4 !py-4`}>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400 sm:text-xs">Flex from Monzo</p>
+                <p className={`mt-1.5 text-2xl font-bold tabular-nums tracking-tight ${text}`}>{gbp0(flexTotal)}</p>
+                <p className="mt-1 text-[11px] text-gray-400">
+                  {flexItems.length
+                    ? `${flexItems.length} payment${flexItems.length === 1 ? "" : "s"} · ${
+                        flexItems[0].date === flexItems[flexItems.length - 1].date
+                          ? `all on ${dayMonth(flexItems[0].date)}`
+                          : `${dayMonth(flexItems[0].date)} – ${dayMonth(flexItems[flexItems.length - 1].date)}`
+                      }`
+                    : `Nothing scheduled for ${targetName}`}
+                </p>
+                {paidEarly > 0.5 && (
+                  <p className={`mt-1 text-[11px] ${GOOD}`}>
+                    {gbp0(paidEarly)} already paid early in {name} · {gbp0(still)} still to come
+                  </p>
+                )}
+                {flexItems.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowFlex((v) => !v)}
+                      aria-expanded={showFlex}
+                      aria-controls={showFlex ? flexId : undefined}
+                      className="mt-2 text-xs font-semibold text-gray-500 underline"
+                    >
+                      {showFlex ? "Hide payments" : "Show payments"}
+                    </button>
+                    {showFlex && (
+                      <ul id={flexId} className="mt-2 space-y-1 border-t border-gray-100 pt-2 text-left text-xs tabular-nums dark:border-gray-800">
+                        {flexItems.map((f, i) => (
+                          <li key={`${f.date}-${f.description}-${i}`} className="flex gap-2 text-gray-600 dark:text-gray-300">
+                            <span className="w-12 shrink-0 text-gray-400">{dayMonth(f.date)}</span>
+                            <span className="min-w-0 flex-1 truncate" title={`${f.description} · ${f.category}`}>
+                              {f.description}
+                            </span>
+                            <span className="shrink-0">{gbp0(f.amount)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
+        </section>
+
+        {/* What to move where. */}
+        <section>
+          <p className={`${LABEL} mb-2`}>Top up the bill accounts</p>
+          <div className={`${SURFACE} overflow-hidden`}>
+            {topups.length ? (
+              <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                {topups.map((t) => (
+                  <TopupRow
+                    key={t.key}
+                    t={t}
+                    onTarget={(v) => edit("targets", t.key, v)}
+                    onToggle={() => toggle(`topup:${t.key}`)}
+                    disabled={!canEdit}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-6 text-center text-sm text-gray-400 sm:px-6">No direct debits due before {targetName}'s end.</p>
+            )}
+            {toMove > 0 && (
+              <p className="flex justify-between border-t border-gray-100 bg-gray-50/70 px-4 py-2.5 text-sm font-semibold text-gray-800 dark:border-gray-800 dark:bg-gray-800/30 dark:text-gray-100 sm:px-6">
+                <span>Out of Monzo</span>
+                <span className="tabular-nums">{gbp0(toMove)}</span>
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* The rest of the checklist */}
       <section className={`${SURFACE} overflow-hidden`}>
         <ul className="divide-y divide-gray-100 dark:divide-gray-800">
           {steps.map((s) => (
-            <StepRow key={s.id} step={s} onToggle={() => toggle(s.id)} disabled={!settings.isSuccess} />
+            <StepRow key={s.id} step={s} onToggle={() => toggle(s.id)} disabled={!canEdit} />
           ))}
           <li className="flex items-center gap-3 bg-gray-50/70 px-4 py-3 dark:bg-gray-800/30 sm:px-6">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center text-gray-400" aria-hidden>
               →
             </span>
             <span className="min-w-0 flex-1 text-sm font-semibold text-gray-800 dark:text-gray-100">
-              {short ? "Short" : "Spare — to savings or investments"}
+              {isShort ? "Short" : "Spare — to savings or investments"}
             </span>
-            <span className={`shrink-0 text-sm font-bold tabular-nums ${short ? BAD : GOOD}`}>
-              {short ? "−" : ""}
-              {gbp0(Math.abs(spare))}
-            </span>
+            <span className={`shrink-0 text-sm font-bold tabular-nums ${isShort ? BAD : GOOD}`}>{signed(spare)}</span>
           </li>
         </ul>
         <button
@@ -229,19 +615,14 @@ export default function PaydayPlan() {
             {plan.lines.map((l) => (
               <li key={l.label} className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
                 <span className="min-w-0">{l.label}</span>
-                <span className="shrink-0">
-                  {l.amount < 0 ? "−" : ""}
-                  {gbp0(Math.abs(l.amount))}
-                </span>
+                <span className="shrink-0">{signed(l.amount)}</span>
               </li>
             ))}
             <li className="flex justify-between gap-3 border-t border-gray-100 pt-1 font-semibold text-gray-800 dark:border-gray-800 dark:text-gray-100">
-              <span>{short ? "Short" : "Spare"}</span>
-              <span>
-                {short ? "−" : ""}
-                {gbp0(Math.abs(spare))}
-              </span>
+              <span>{isShort ? "Short" : "Spare"}</span>
+              <span>{signed(spare)}</span>
             </li>
+            <li className="pt-1 text-[11px] text-gray-400">Top-ups and AMEX move money between your own accounts, so they don't change it.</li>
           </ul>
         )}
       </section>
@@ -267,10 +648,18 @@ export default function PaydayPlan() {
         </button>
         {showDebits && (
           <div id={debitsId} className="border-t border-gray-100 dark:border-gray-800">
-            <DebitsEditor debits={debits.data!} rent={rent.data!} needsInput={needsInput} month={plan.target} />
+            <DebitsEditor debits={debits.data!} rent={rent.data!} needsInput={needsInput} month={target} />
           </div>
         )}
       </section>
+
+      {onRemove && (
+        <p className="text-center">
+          <button type="button" onClick={onRemove} disabled={!canEdit} className="text-xs font-semibold text-gray-400 underline hover:text-gray-600">
+            Remove the {name} page
+          </button>
+        </p>
+      )}
     </div>
   );
 }

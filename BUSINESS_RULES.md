@@ -168,19 +168,37 @@ What you do with each salary, in order:
 8. Whatever is left is **spare**: excess goes to savings or investments. Some
    is parked in Marcus and other accounts.
 
-**Spare** = every account now (Marcus in, AMEX owed out) [+ the salary, if it
+**Month pages.** Payday has a page per month (November first; "+" adds the
+next one, and the last future page can be removed). A month's page is its end:
+the next month's salary is in, so the page plans the next month. Until the
+10th, last month's page is the one opened by default.
+
+**Balances** on a page work like the Budget tab's cards: fetched by default,
+typed over to change them. A month that's over shows its end-of-month figures
+(daily balance history; Marcus and anything typed in on the Budget tab come from
+that month's saved balances). The current month and later ones start from
+today's live balances. Typed-over figures belong to the Payday page only and
+never touch the Budget tab; clearing one, or typing the fetched figure back,
+goes back to fetching.
+
+**Next month's repayments**: the Flex splits dated in the planned month, as the
+Repayments tab lists them, less whatever this month already paid ahead.
+
+**Top-ups**: each bill account's **minimum** is its direct debits due before
+the next payday (the rest of this month's and all of next month's). You can
+choose a higher balance to leave it on; the move is that balance minus what
+it has. An account with nothing due appears once a balance is chosen for it.
+
+**Spare** = every account (Marcus in, AMEX owed out) [+ the salary, if it
 hasn't landed] − bills still owed this month − next month's rent, pots and
 bills not yet paid − planned transfers not yet ticked − the rest of this
 month's budget − next month's budget + next month's Flex already paid early −
 next month's Flex outside the budget categories. Top-ups and AMEX are moves
 between counted accounts, so they don't change it.
 
-Which payday is shown: once the salary has landed, the next month's. In the
-first ten days of a month, still this month's (the salary landed late last
-month). Otherwise, the coming one, with the salary expected from Projections
-or the Salary tab.
-
-Ticks are stored per salary month in `app_config.parity_settings.payday`.
+Ticks are stored per salary month in `app_config.parity_settings.payday`; the
+page list in `paydayMonths`, typed-over balances and chosen top-up balances in
+`paydayEdits` (keyed by the salary month too).
 
 ### Direct debits in the app
 

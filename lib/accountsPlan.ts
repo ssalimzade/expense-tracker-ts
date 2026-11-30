@@ -29,10 +29,34 @@ export interface ParitySettings {
   labels: Record<string, ParityLabel>;
   /** Payday checklist ticks: month the salary is for → step id → done. */
   payday: Record<string, Record<string, boolean>>;
+  /** Month pages on the Payday view ("2026-11" = end of November, planning December). */
+  paydayMonths: string[];
+  /**
+   * Per month the salary is for: balances typed over the bank's figure, and
+   * the balance chosen for an account the top-ups fill (at least its minimum).
+   */
+  paydayEdits: Record<string, PaydayEdits>;
+}
+
+export interface PaydayEdits {
+  balances?: Record<string, number>;
+  targets?: Record<string, number>;
 }
 
 const FLAG_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const STEP_RE = /^[a-z0-9_:-]{1,60}$/;
+
+/** account key → amount, finite and to the penny. */
+function amounts(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Dict).slice(0, 20)) {
+    const n = Number(v);
+    if (ACCOUNT_RE.test(k) && typeof v === "number" && Number.isFinite(n) && Math.abs(n) < 1e7)
+      out[k] = Math.round(n * 100) / 100;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 export function sanitizeParitySettings(raw: unknown): ParitySettings {
   const src = (raw ?? {}) as Dict;
@@ -53,7 +77,24 @@ export function sanitizeParitySettings(raw: unknown): ParitySettings {
       if (Object.keys(out).length) payday[m] = out;
     }
   }
-  return { labels, payday };
+  const paydayMonths = Array.isArray(src.paydayMonths)
+    ? [...new Set(src.paydayMonths.filter((m): m is string => typeof m === "string" && MONTH_RE.test(m)))].sort().slice(-36)
+    : [];
+  const paydayEdits: Record<string, PaydayEdits> = {};
+  if (src.paydayEdits && typeof src.paydayEdits === "object") {
+    const months = Object.keys(src.paydayEdits as Dict).filter((m) => MONTH_RE.test(m)).sort().slice(-24);
+    for (const m of months) {
+      const e = (src.paydayEdits as Dict)[m] as Dict | null;
+      if (!e || typeof e !== "object") continue;
+      const out: PaydayEdits = {};
+      const balances = amounts(e.balances);
+      const targets = amounts(e.targets);
+      if (balances) out.balances = balances;
+      if (targets) out.targets = targets;
+      if (balances || targets) paydayEdits[m] = out;
+    }
+  }
+  return { labels, payday, paydayMonths, paydayEdits };
 }
 
 export const loadParitySettings = async (sql: Sql) =>

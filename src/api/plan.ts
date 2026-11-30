@@ -8,6 +8,15 @@ export interface ParitySettings {
   labels: Record<string, ParityLabel>;
   /** Payday checklist ticks: month the salary is for → step id → done. */
   payday: Record<string, Record<string, boolean>>;
+  /** Month pages on the Payday view ("2026-11" = end of November, planning December). */
+  paydayMonths: string[];
+  /** Per month the salary is for: balances typed over the bank's, and chosen top-up balances. */
+  paydayEdits: Record<string, PaydayEdits>;
+}
+
+export interface PaydayEdits {
+  balances?: Record<string, number>;
+  targets?: Record<string, number>;
 }
 
 export type DebitSource =

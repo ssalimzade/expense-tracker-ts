@@ -3,15 +3,15 @@ import type { BudgetMap } from "../types/budget";
 import type { RentData } from "../types/rent";
 import type { Transaction } from "../types/transaction";
 import { MAIN_CATEGORIES } from "../types/categories";
-import { accountNeeds } from "./directDebits";
+import { accountNeeds, type DueDebit } from "./directDebits";
 import { leftToPay, monthName, salaryCredits, dayMonth } from "./parity";
 import { rentCell, rentIsPaid, rentItemStarted, rentShare } from "./rent";
 import { addMonths } from "./savingsGoal";
-import { gbp0 } from "./format";
 
 /**
- * The payday checklist (BUSINESS_RULES.md → Payday): salary lands in Monzo
- * before the month ends, then rent goes, the bill accounts are topped up for
+ * The payday plan for one month page (BUSINESS_RULES.md → Payday): at the end
+ * of a month the next one is planned. Salary lands in Monzo before the month
+ * ends, then rent goes, the bill accounts are topped up for
  * their direct debits, AMEX is cleared, home contribution and any savings or
  * investments go out, next month's budget stays — and whatever is left over
  * is spare, to move to savings or investments.
@@ -35,40 +35,69 @@ export interface PaydayLine {
   amount: number;
 }
 
-export type PaydayMode = "landed" | "settling" | "upcoming";
+export type PaydayMode = "landed" | "upcoming";
+
+/** One account the top-ups fill, before the next payday's debits go out. */
+export interface PaydayTopup {
+  key: string;
+  label: string;
+  balance: number;
+  /** What its debits due before the next payday add up to — the least it can hold. */
+  minimum: number;
+  /** The debits behind the minimum. */
+  due: DueDebit[];
+  /** The balance to leave it on: the one chosen, or the minimum. */
+  target: number;
+  chosen: boolean;
+  /** target − balance, rounded up; 0 when it already holds enough. */
+  move: number;
+  /** Already holds the target: nothing to move or tick. */
+  covered: boolean;
+  done: boolean;
+}
 
 export interface PaydayPlan {
-  /** The month the salary is for. */
+  /** The month the salary is for — the one after the page's month. */
   target: string;
   mode: PaydayMode;
+  /** The checklist, top-ups aside. */
   steps: PaydayStep[];
+  topups: PaydayTopup[];
   /** How the spare figure is worked out, top to bottom. */
   lines: PaydayLine[];
   spare: number;
 }
 
 export interface PaydayInputs {
-  /** The current month and today ("YYYY-MM-DD"). */
+  /** The page's month: its end is when the next month gets planned. */
   month: string;
-  today: string;
+  /**
+   * How far into `month` the balances are: today in the current month, 31
+   * for a month that's over, 0 for one that hasn't started yet.
+   */
+  day: number;
+  /** `month`'s transactions. */
   transactions: Transaction[];
   rent: RentData;
   debits: DirectDebit[];
+  /** Budgets for `month` and the one after. */
   budgets: { current: BudgetMap; next: BudgetMap };
-  /** This month's budget − spent. */
+  /** `month`'s budget − spent, still to come out. */
   remainingThisMonth: number;
   /** Balance per account key: Marcus as `savings`, AMEX negative. */
   balances: Record<string, number>;
+  /** Balance chosen per top-up account; missing means its minimum. */
+  targets?: Record<string, number>;
   /** Savings-tab plan for a month. */
   planFor: (month: string) => { home: number; savings: number; investments: number };
   /** What the salary should come to, for before it lands. */
   expectedSalary: number;
   flex: {
-    /** Paid from Monzo to Flex this month. */
+    /** Paid from Monzo to Flex in `month`. */
     paidThisMonth: number;
-    /** This month's schedule, every category. */
+    /** `month`'s schedule, every category. */
     scheduledThisMonth: number;
-    /** Next month's schedule: every category, and the budget categories only. */
+    /** The next month's schedule: every category, and the budget categories only. */
     next: { all: number; budget: number };
   };
   /** Ticks saved for a month the salary is for. */
@@ -77,7 +106,6 @@ export interface PaydayInputs {
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const budgetTotal = (b: BudgetMap) => MAIN_CATEGORIES.reduce((a, c) => a + (b[c] ?? 0), 0);
-const dayOfMonth = (iso: string) => Number(iso.slice(8, 10));
 
 /** Where an item's money goes this month: into its pot, or out to the biller. */
 const goesToPot = (rent: RentData, month: string, key: string) => {
@@ -92,15 +120,18 @@ const shareOrFallback = (rent: RentData, month: string, key: string, fallbackMon
     ? rentCell(rent, fallbackMonth, key).amount ?? 0
     : rentShare(rent, month, key);
 
+/** Next month's Flex: what this month already paid of it, and the part no budget category covers. */
+export function flexAhead(f: PaydayInputs["flex"]) {
+  const paidAhead = Math.max(0, f.paidThisMonth - f.scheduledThisMonth);
+  return { paidEarly: Math.min(paidAhead, f.next.all), outside: Math.max(0, f.next.all - f.next.budget) };
+}
+
 export function paydayPlan(inp: PaydayInputs): PaydayPlan {
   const { month, rent } = inp;
   const salary = salaryCredits(inp.transactions);
   const landed = salary.length > 0;
-  // Early in the month the checklist is still the one for this month's pay,
-  // which landed late last month; after that it looks ahead to the next one.
-  const mode: PaydayMode = landed ? "landed" : dayOfMonth(inp.today) <= 10 ? "settling" : "upcoming";
-  const target = mode === "settling" ? month : addMonths(month, 1);
-  const ahead = target !== month;
+  const mode: PaydayMode = landed ? "landed" : "upcoming";
+  const target = addMonths(month, 1);
   const ticks = inp.ticksFor(target);
   const tick = (id: string) => !!ticks[id];
   const steps: PaydayStep[] = [];
@@ -111,13 +142,9 @@ export function paydayPlan(inp: PaydayInputs): PaydayPlan {
     id: "salary",
     kind: "in",
     title: "Salary in",
-    detail: landed
-      ? `Landed ${dayMonth(salary[0].created)} in Monzo`
-      : mode === "settling"
-        ? `Landed at the end of ${monthName(addMonths(month, -1))}`
-        : "Expected at the end of the month, in Monzo",
+    detail: landed ? `Landed ${dayMonth(salary[0].created)} in Monzo` : `Expected at the end of ${monthName(month)}, in Monzo`,
     amount: salaryIn,
-    done: mode !== "upcoming",
+    done: landed,
     auto: true,
   });
 
@@ -137,33 +164,38 @@ export function paydayPlan(inp: PaydayInputs): PaydayPlan {
     }
   }
 
-  // 3. Top up each account that pays direct debits before the next payday.
+  // 3. Top up each account that pays direct debits before the next payday:
+  //    to its minimum, or to the balance chosen for it.
   const needs = accountNeeds({
     debits: inp.debits,
     rent,
     budgets: inp.budgets,
     transactions: inp.transactions,
     month,
-    today: dayOfMonth(inp.today),
-    salaryLanded: ahead,
+    today: inp.day,
+    salaryLanded: true, // the page plans the next month, so its debits count too
     balances: inp.balances,
   });
+  const topups: PaydayTopup[] = [];
   for (const a of needs) {
+    if (a.key === "monzo") continue; // Monzo is where the money starts
     const due = a.debits.filter((d) => !d.paid);
-    if (!due.length || a.key === "monzo") continue; // Monzo is where the money starts
-    const short = Math.max(0, a.needed - a.balance);
-    const covered = short < 0.5;
-    steps.push({
-      id: `topup:${a.key}`,
-      kind: "move",
-      title: covered ? `${a.label} has enough` : `Move ${gbp0(Math.ceil(short))} to ${a.label}`,
-      // Two months can both be due (last of this one, all of the next): say which.
-      detail: `${due
-        .map((d) => `${d.debit.label}${d.month !== month ? ` (${monthName(d.month).slice(0, 3)})` : ""} ${gbp0(d.amount)}`)
-        .join(" · ")} due · has ${gbp0(a.balance)}`,
-      amount: covered ? a.needed : Math.ceil(short),
+    const chosen = inp.targets?.[a.key];
+    if (!due.length && chosen == null) continue;
+    const target = chosen ?? a.needed;
+    const move = Math.max(0, Math.ceil(target - a.balance - 0.005));
+    const covered = move === 0;
+    topups.push({
+      key: a.key,
+      label: a.label,
+      balance: a.balance,
+      minimum: a.needed,
+      due,
+      target,
+      chosen: chosen != null,
+      move,
+      covered,
       done: covered || tick(`topup:${a.key}`),
-      auto: covered,
     });
   }
 
@@ -194,34 +226,28 @@ export function paydayPlan(inp: PaydayInputs): PaydayPlan {
 
   // ── What's spare ───────────────────────────────────────────────────────────
   const cash = sum(Object.values(inp.balances));
-  const lines: PaydayLine[] = [{ label: "In your accounts now (Marcus in, AMEX owed out)", amount: cash }];
+  const lines: PaydayLine[] = [{ label: "In your accounts (Marcus in, AMEX owed out)", amount: cash }];
   if (mode === "upcoming") lines.push({ label: "Salary to come", amount: salaryIn });
 
   const owed = leftToPay(rent, month).total;
   if (owed > 0.005) lines.push({ label: `${monthName(month)} bills still to go out`, amount: -owed });
-  if (ahead) {
-    // Next month's rent, pots and bills not paid yet — the steps above, in money.
-    const next = rent.items
-      .filter((it) => rentItemStarted(it, target) && !rentIsPaid(rent, target, it.key))
-      .reduce((s, it) => s + shareOrFallback(rent, target, it.key, month), 0);
-    if (next > 0.005) lines.push({ label: `${monthName(target)} rent, pots & bills to pay`, amount: -next });
-  }
+  // Next month's rent, pots and bills not paid yet — the steps above, in money.
+  const nextBills = rent.items
+    .filter((it) => rentItemStarted(it, target) && !rentIsPaid(rent, target, it.key))
+    .reduce((s, it) => s + shareOrFallback(rent, target, it.key, month), 0);
+  if (nextBills > 0.005) lines.push({ label: `${monthName(target)} rent, pots & bills to pay`, amount: -nextBills });
   for (const [id, title, amount] of planned)
     if (amount > 0 && !tick(id)) lines.push({ label: `${title} to move`, amount: -amount });
 
   const left = Math.max(0, inp.remainingThisMonth);
   if (left > 0.005) lines.push({ label: `Rest of ${monthName(month)}'s budget`, amount: -left });
-  if (ahead) {
-    lines.push({ label: `${monthName(target)} budget`, amount: -budgetTotal(inp.budgets.next) });
-    // Flex: the budget counts its categories' share of next month's schedule;
-    // anything outside them needs cash on top, and whatever was paid ahead
-    // this month needs none.
-    const paidAhead = Math.max(0, inp.flex.paidThisMonth - inp.flex.scheduledThisMonth);
-    const outside = inp.flex.next.all - inp.flex.next.budget;
-    const covered = Math.min(paidAhead, inp.flex.next.all);
-    if (covered > 0.5) lines.push({ label: `${monthName(target)} Flex already paid early`, amount: covered });
-    if (outside > 0.5) lines.push({ label: `${monthName(target)} Flex outside your budget`, amount: -outside });
-  }
+  lines.push({ label: `${monthName(target)} budget`, amount: -budgetTotal(inp.budgets.next) });
+  // Flex: the budget counts its categories' share of next month's schedule;
+  // anything outside them needs cash on top, and whatever was paid ahead this
+  // month needs none.
+  const flex = flexAhead(inp.flex);
+  if (flex.paidEarly > 0.5) lines.push({ label: `${monthName(target)} Flex already paid early`, amount: flex.paidEarly });
+  if (flex.outside > 0.5) lines.push({ label: `${monthName(target)} Flex outside your budget`, amount: -flex.outside });
 
-  return { target, mode, steps, lines, spare: sum(lines.map((l) => l.amount)) };
+  return { target, mode, steps, topups, lines, spare: sum(lines.map((l) => l.amount)) };
 }

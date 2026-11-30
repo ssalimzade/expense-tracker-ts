@@ -188,6 +188,26 @@ export function filterActiveRepayments(
   });
 }
 
+export interface FlexDue {
+  date: string;
+  description: string;
+  category: string;
+  amount: number; // positive
+}
+
+/** Every Flex split dated in `month`, earliest first — the Repayments tab's month column, itemised. */
+export function flexDueIn(repayments: Repayment[], month: string): FlexDue[] {
+  const out: FlexDue[] = [];
+  for (const r of repayments) {
+    if (r.description === "Flex") continue; // a repayment received, not a purchase
+    for (const s of splitsOf(r)) {
+      if (!s.date || !s.amount || monthOf(s.date) !== month) continue;
+      out.push({ date: s.date.slice(0, 10), description: r.description, category: r.category || "Other", amount: Math.abs(s.amount) });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+}
+
 /**
  * A month's Flex schedule (Σ split amounts dated in it, positive): `all` is
  * every purchase, as the Repayments tab totals it; `budget` is only the budget

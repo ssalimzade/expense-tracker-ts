@@ -55,7 +55,7 @@ const salary = (created: string): Transaction => ({
 
 const base = (over: Partial<PaydayInputs> = {}): PaydayInputs => ({
   month: "2026-11",
-  today: "2026-11-30",
+  day: 30,
   transactions: [salary("2026-11-29T09:00:00")],
   rent: RENT,
   debits: DEBITS,
@@ -78,10 +78,12 @@ describe("paydayPlan", () => {
       ["salary", "Salary in", 4000, true],
       ["rent", "Pay rent", 1900, true],
       ["pot:hot_water", "Hot Water pot", 45, false],
-      ["topup:santander", "Move £22 to Santander", 22, false],
-      ["topup:lloyds", "Lloyds has enough", 132, true],
       ["amex", "Pay off AMEX", 300, false],
       ["home", "Home contribution", 200, false],
+    ]);
+    expect(p.topups.map((t) => [t.key, t.minimum, t.target, t.move, t.covered])).toEqual([
+      ["santander", 32, 32, 22, false],
+      ["lloyds", 132, 132, 0, true],
     ]);
     // 2410 in the accounts − Dec bills & pot (32 + 132 + 45) − home 200 − Dec budget 1000
     expect(p.spare).toBeCloseTo(2410 - 209 - 200 - 1000);
@@ -94,17 +96,27 @@ describe("paydayPlan", () => {
   });
 
   it("looks ahead to the coming salary late in the month, counting it in", () => {
-    const p = paydayPlan(base({ today: "2026-11-20", transactions: [], balances: { savings: 0, monzo: 1000 } }));
+    const p = paydayPlan(base({ day: 20, transactions: [], balances: { savings: 0, monzo: 1000 } }));
     expect(p.mode).toBe("upcoming");
     expect(p.steps[0]).toMatchObject({ id: "salary", amount: 4100, done: false });
     expect(p.lines.find((l) => l.label === "Salary to come")?.amount).toBe(4100);
   });
 
-  it("early in the month, finishes this month's payday", () => {
-    const p = paydayPlan(base({ today: "2026-11-03", transactions: [] }));
-    expect(p.mode).toBe("settling");
-    expect(p.target).toBe("2026-11");
-    expect(p.steps[0]).toMatchObject({ id: "salary", done: true });
+  it("tops an account up to the balance chosen for it, and shows one with nothing due once a balance is chosen", () => {
+    const p = paydayPlan(base({ targets: { santander: 150, chase: 300 }, balances: { savings: 500, monzo: 2000, santander: 10, chase: 120, lloyds: 200, amex: -300 } }));
+    expect(p.topups.map((t) => [t.key, t.minimum, t.target, t.move, t.chosen])).toEqual([
+      ["chase", 0, 300, 180, true],
+      ["santander", 32, 150, 140, true],
+      ["lloyds", 132, 132, 0, false],
+    ]);
+    // Moves between counted accounts don't change what's spare.
+    expect(p.spare).toBeCloseTo(paydayPlan(base({ balances: { savings: 500, monzo: 2000, santander: 10, chase: 120, lloyds: 200, amex: -300 } })).spare);
+  });
+
+  it("always plans the month after the page's month", () => {
+    const p = paydayPlan(base({ month: "2026-12", day: 0, transactions: [] }));
+    expect(p.target).toBe("2027-01");
+    expect(p.mode).toBe("upcoming");
   });
 
   it("keeps the rest of this month's budget aside", () => {

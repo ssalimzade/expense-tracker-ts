@@ -321,7 +321,7 @@ const ACCENT = {
   },
 };
 
-function cardStyle(v: number, dashed = false) {
+export function cardStyle(v: number, dashed = false) {
   const bar = dashed ? "dashed" : "solid";
   if (v > 0)
     return {

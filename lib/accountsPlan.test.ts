@@ -9,7 +9,23 @@ describe("sanitizeParitySettings", () => {
         payday: { "2026-12": { rent: true, amex: false, "BAD ID": true }, "2026-13": { rent: true }, "2026-11": {} },
         carry_in_moved: { "2026-11": true },
       }),
-    ).toEqual({ labels: { abc123: "saved", def: "own" }, payday: { "2026-12": { rent: true } } });
+    ).toEqual({ labels: { abc123: "saved", def: "own" }, payday: { "2026-12": { rent: true } }, paydayMonths: [], paydayEdits: {} });
+  });
+
+  it("keeps real payday months, sorted and unique, and numeric edits on known-looking accounts", () => {
+    expect(
+      sanitizeParitySettings({
+        paydayMonths: ["2026-12", "2026-11", "2026-12", "2026-13", 5],
+        paydayEdits: {
+          "2026-12": { balances: { monzo: 1200.456, "Bad!": 3, chase: "9" }, targets: { santander: 150 } },
+          "2026-13": { balances: { monzo: 1 } },
+          "2027-01": { balances: {}, targets: { lloyds: Infinity } },
+        },
+      }),
+    ).toMatchObject({
+      paydayMonths: ["2026-11", "2026-12"],
+      paydayEdits: { "2026-12": { balances: { monzo: 1200.46 }, targets: { santander: 150 } } },
+    });
   });
 
   it("keeps only the last 24 months of ticks", () => {
@@ -21,8 +37,9 @@ describe("sanitizeParitySettings", () => {
   });
 
   it("survives garbage", () => {
-    expect(sanitizeParitySettings(null)).toEqual({ labels: {}, payday: {} });
-    expect(sanitizeParitySettings("nope")).toEqual({ labels: {}, payday: {} });
+    const empty = { labels: {}, payday: {}, paydayMonths: [], paydayEdits: {} };
+    expect(sanitizeParitySettings(null)).toEqual(empty);
+    expect(sanitizeParitySettings("nope")).toEqual(empty);
   });
 });
 
