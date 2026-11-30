@@ -5,7 +5,7 @@ import type { Transaction } from "../types/transaction";
 import { MAIN_CATEGORIES } from "../types/categories";
 import { accountNeeds, type DueDebit } from "./directDebits";
 import { monthName, salaryCredits, dayMonth } from "./parity";
-import { rentCell, rentIsPaid, rentItemStarted, rentShare } from "./rent";
+import { rentCell, rentIsPaid, rentItemStarted, rentMatch, rentShare } from "./rent";
 import { addMonths } from "./savingsGoal";
 import { ACCOUNT_KEYS, ACCOUNT_LABEL } from "./balances";
 import { gbp0 } from "./format";
@@ -27,8 +27,10 @@ export interface PaydayStep {
   detail?: string;
   amount: number;
   done: boolean;
-  /** Done by itself (salary seen, Rent tab ticked, account already covered) — no tick. */
+  /** Done by itself (salary seen, matched to a bank payment) — no tick. */
   auto: boolean;
+  /** A Rent-tab item: ticking it here ticks it there, for the salary's month. */
+  rentKey?: string;
 }
 
 export interface PaydayLine {
@@ -152,12 +154,16 @@ export function paydayPlan(inp: PaydayInputs): PaydayPlan {
     const amount = shareOrFallback(rent, target, it.key, month);
     if (amount <= 0) continue;
     const paid = rentIsPaid(rent, target, it.key);
+    // Ticked here or in the Rent tab, it's the same tick; one matched to a
+    // bank payment ticks itself.
+    const matched = !!rentMatch(rent, target, it.key);
+    const shared = { kind: "out" as const, amount, done: paid, auto: matched, rentKey: it.key };
     if (it.key === "flat") {
-      steps.push({ id: "rent", kind: "out", title: "Pay rent", detail: "Ticks itself once the Rent tab links it", amount, done: paid, auto: true });
+      steps.push({ id: "rent", title: "Pay rent", detail: matched ? "Linked to the bank payment" : "Same tick as the Rent tab", ...shared });
     } else if (goesToPot(rent, target, it.key)) {
-      steps.push({ id: `pot:${it.key}`, kind: "out", title: `${it.label} pot`, detail: "Tick it in the Rent tab once it's in the pot", amount, done: paid, auto: true });
+      steps.push({ id: `pot:${it.key}`, title: `${it.label} pot`, detail: "Same tick as the Rent tab", ...shared });
     } else if (!debitRentKeys.has(it.key)) {
-      steps.push({ id: `bill:${it.key}`, kind: "out", title: it.label, detail: "A bill with no direct debit set up", amount, done: paid, auto: true });
+      steps.push({ id: `bill:${it.key}`, title: it.label, detail: "No direct debit · same tick as the Rent tab", ...shared });
     }
   }
 

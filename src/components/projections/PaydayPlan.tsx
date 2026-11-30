@@ -1,7 +1,9 @@
 import { useId, useState } from "react";
 import { useTransactions } from "../../hooks/useTransactions";
 import { useBudget } from "../../hooks/useBudget";
-import { useRent } from "../../hooks/useRent";
+import { useRent, useSaveRentMonth } from "../../hooks/useRent";
+import { rentCell } from "../../lib/rent";
+import type { RentMonthEntry } from "../../types/rent";
 import { useBalance, useAccountBalances, useBalanceHistory, useSaveBalance } from "../../hooks/useBalance";
 import type { BalanceValues } from "../../api/balance";
 import { useDirectDebits, useParitySettings, useUpdateParitySettings } from "../../hooks/usePlan";
@@ -323,6 +325,7 @@ function PaydayMonth({
   const remuneration = useRemuneration();
   const repayments = useRepayments();
   const saveBalance = useSaveBalance(month);
+  const saveRent = useSaveRentMonth();
   // What was just saved, shown until the refetch lands.
   const [draft, setDraft] = useState<BalanceValues | null>(null);
   const [showAvail, setShowAvail] = useState(false);
@@ -429,6 +432,22 @@ function PaydayMonth({
       else delete all[target];
       return { ...s, paydayEdits: all };
     });
+
+  /**
+   * Tick or untick a Rent-tab item for the salary's month, in the Rent tab
+   * itself — so the two never disagree. Like ticking it there: paid in full
+   * (no different figure), and a pot item goes to its pot.
+   */
+  const tickRent = (key: string, paid: boolean, amount: number, toPot: boolean) => {
+    const r = rent.data!;
+    const entry: RentMonthEntry = {};
+    for (const it of r.items) entry[it.key] = { ...rentCell(r, target, it.key) };
+    const cell = entry[key];
+    entry[key] = paid
+      ? { ...cell, amount: cell.amount || amount, paid: true, paid_amount: null, ...(toPot && { to_pot: true }) }
+      : { ...cell, paid: false, paid_amount: null };
+    saveRent.mutate({ month: target, entry });
+  };
 
   /** The balance for the 1st, and the sum it was typed as, saved together. */
   const setPlan = (k: string, v: number | null, f: string | null) =>
@@ -626,7 +645,12 @@ function PaydayMonth({
           <p className="px-4 pt-3 text-sm font-semibold text-gray-800 dark:text-gray-100 sm:px-6">{targetName}'s payday</p>
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
             {steps.map((s) => (
-              <StepRow key={s.id} step={s} onToggle={() => toggle(s.id)} disabled={!canEdit} />
+              <StepRow
+                key={s.id}
+                step={s}
+                onToggle={() => (s.rentKey ? tickRent(s.rentKey, !s.done, s.amount, s.id.startsWith("pot:")) : toggle(s.id))}
+                disabled={s.rentKey ? saveRent.isPending : !canEdit}
+              />
             ))}
           </ul>
           <div className="border-t border-dashed border-gray-200 px-4 py-3 text-sm tabular-nums dark:border-gray-700 sm:px-6">

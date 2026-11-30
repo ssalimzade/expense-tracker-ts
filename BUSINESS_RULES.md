@@ -211,7 +211,9 @@ Under an account that must hold money, its **minimum** and why:
 - **Monzo**: only its own direct debits, if any. Its spending money is
   checked against the total instead (below).
 
-**Payday checklist** (right of the table): salary, rent, pots, home
+**Payday checklist** (right of the table). Rent, pots and bills with no direct
+debit share their tick with the Rent tab (salary's month): tick either place
+and both show it; one matched to a bank payment ticks itself. Steps: salary, rent, pots, home
 contribution, savings, investments (each shown when the Savings tab plans
 it), and **Flex from Monzo** — next month's Repayments-tab total, ticked once
 it's paid. Underneath: **should be in your accounts on the 1st** = next
