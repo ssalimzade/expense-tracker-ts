@@ -164,7 +164,7 @@ export default function HistoryTab() {
             {/* Category table — same style as dashboard budget table */}
             {/* Mirrors the Budget tab's breakdown: title above the card. */}
             <h2 className="-mb-3 text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Category Breakdown</h2>
-            <Card className="p-0 overflow-hidden max-md:!p-0">
+            <Card className="overflow-hidden !p-0">
               <CategoryBreakdownTable
                 rows={rows.map((r) => ({ category: r.Category, budget: r["Budget (£)"], spent: r["Spent (£)"] }))}
                 totals={{ budget: totalBudget, spent: totalSpent }}

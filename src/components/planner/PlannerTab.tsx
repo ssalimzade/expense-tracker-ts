@@ -7,7 +7,7 @@ import type { BudgetMap } from "../../types/budget";
 import { QueryState } from "../common";
 import PlannerCalendar from "./PlannerCalendar";
 import RepaymentHints from "./RepaymentHints";
-import PlannerBudgetTable from "./PlannerBudgetTable";
+import PlannerBudgetTable, { PlannerHeading } from "./PlannerBudgetTable";
 import { CalendarArt } from "../HeroArt";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
 
@@ -195,7 +195,13 @@ export default function PlannerTab() {
 
           <PhoneSectionTabs sections={SECTIONS} value={section.value} onChange={section.change} />
 
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          {/* Heading in its own row, so the plan card and the side cards start level;
+              both columns stretch so they also end level. */}
+          <div className="grid gap-x-5 gap-y-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className={`min-w-0 ${section.show("plan")}`}>
+              <PlannerHeading lastMonthName={lastMonthName} />
+            </div>
+            <div className="max-lg:hidden" />
             <div className={`min-w-0 ${section.show("plan")}`}>
             <PlannerBudgetTable
               draft={draft}
@@ -206,7 +212,7 @@ export default function PlannerTab() {
               onCommit={commitCategory}
             />
             </div>
-            <aside className={`lg:sticky lg:top-5 lg:space-y-4 lg:self-start ${section.value === "plan" ? "max-lg:hidden" : ""}`}>
+            <aside className={`flex flex-col gap-4 ${section.value === "plan" ? "max-lg:hidden" : ""}`}>
               <div className={section.show("calendar")}>
               <PlannerCalendar
                 month={planMonth}
@@ -218,7 +224,7 @@ export default function PlannerTab() {
                 }}
               />
               </div>
-              <div className={section.show("flex")}>
+              <div className={`lg:flex-1 ${section.show("flex")}`}>
                 <RepaymentHints month={planMonth} onApply={applyHint} />
               </div>
             </aside>

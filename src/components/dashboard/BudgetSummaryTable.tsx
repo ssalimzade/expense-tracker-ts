@@ -43,9 +43,13 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
           <ExportCsvButton onClick={exportCsv} tone="budget" />
         </div>
       </div>
-    <Card className="p-0 overflow-hidden max-md:!p-0">
+    <Card className="overflow-hidden !p-0">
       <CategoryBreakdownTable
         rows={MAIN_CATEGORIES.map((cat) => ({ category: cat, budget: draft[cat] ?? 0, spent: spentByCategory[cat] ?? 0 }))}
+        totals={{
+          budget: MAIN_CATEGORIES.reduce((s, c) => s + (draft[c] ?? 0), 0),
+          spent: MAIN_CATEGORIES.reduce((s, c) => s + (spentByCategory[c] ?? 0), 0),
+        }}
         renderBudget={(row) => (
           <CurrencyInput
             value={row.budget}

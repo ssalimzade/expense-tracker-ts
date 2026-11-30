@@ -13,7 +13,7 @@ export default function RepaymentHints({ month, onApply }: Props) {
   const repaymentsQuery = useRepayments();
 
   return (
-    <div className="rounded-3xl bg-white p-4 ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800 sm:p-5">
+    <div className="flex h-full flex-col rounded-3xl bg-white p-4 ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800 sm:p-5">
       <p className="mb-3 text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Flex repayments due</p>
       <QueryState isLoading={repaymentsQuery.isLoading} error={repaymentsQuery.error}>
         {(() => {
@@ -37,7 +37,7 @@ export default function RepaymentHints({ month, onApply }: Props) {
           }
 
           return (
-            <div className="space-y-1.5">
+            <div className="flex flex-1 flex-col gap-1.5">
               <p className="pb-1 text-[11px] leading-snug text-gray-400 dark:text-gray-500">
                 Tap one to add it to that category's plan.
               </p>
@@ -58,7 +58,7 @@ export default function RepaymentHints({ month, onApply }: Props) {
                   </span>
                 </button>
               ))}
-              <div className="flex items-center gap-2 border-t border-gray-100 px-3 pt-2.5 dark:border-gray-800">
+              <div className="mt-auto flex items-center gap-2 border-t border-gray-100 px-3 pt-2.5 dark:border-gray-800">
                 <span className="flex-1 text-xs font-semibold text-gray-500 dark:text-gray-400">Total</span>
                 <span className="shrink-0 text-sm font-bold tabular-nums text-gray-900 dark:text-white">{gbp(total)}</span>
                 {/* Half the "+" width, so the total sits between the amounts and the buttons. */}

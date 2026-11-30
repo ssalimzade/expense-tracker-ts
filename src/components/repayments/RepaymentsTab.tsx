@@ -85,7 +85,7 @@ export default function RepaymentsTab() {
 
             <PhoneSectionTabs sections={SECTIONS} value={section.value} onChange={section.change} allWidths />
 
-            <div className={`grid gap-5 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:items-start ${section.show("due")}`}>
+            <div className={`grid gap-5 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] ${section.show("due")}`}>
               <DailyRepaymentChart repayments={active} visibleMonths={months} />
               <RepaymentPivot repayments={active} visibleMonths={months} />
             </div>

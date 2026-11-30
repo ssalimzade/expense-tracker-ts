@@ -20,14 +20,14 @@ export default function RepaymentPivot({ repayments, visibleMonths }: Props) {
   const grandTotal = months.reduce((sum, m) => sum + colTotal(m), 0);
 
   return (
-    <Card className="overflow-hidden max-md:!p-0">
+    <Card className="flex flex-col overflow-hidden max-md:!p-0">
       <div className="mb-4 max-md:mb-2 max-md:px-4 max-md:pt-4">
         <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">
           Breakdown by months
         </h2>
       </div>
-      <div className="max-md:px-4 max-md:pb-4 md:overflow-x-auto">
-        <table className="w-full table-fixed text-sm md:table-auto">
+      <div className="flex-1 max-md:px-4 max-md:pb-4 md:overflow-x-auto">
+        <table className="w-full table-fixed text-sm md:h-full md:table-auto">
           <thead>
             <tr className="border-b border-gray-100 dark:border-gray-800">
               <th className="w-[24%] pb-2 pr-1 text-left text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-white md:w-auto md:pr-4">Category</th>

@@ -27,32 +27,16 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
   const pct = (v: number) => `${Math.min(100, (v / scale) * 100)}%`;
 
   return (
-    <section className="min-w-0">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-extrabold tracking-tight">The plan</h2>
-          <p className="text-xs text-gray-400">Saves as you go</p>
-        </div>
-        <div className="flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-4 rounded-full bg-gradient-to-r from-[#8ea3c7] to-[#5a6f95]" /> Plan
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-0.5 rounded bg-gray-400" /> 2026 average
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-0.5 rounded bg-[#c8b58f]" /> {lastMonthName}
-          </span>
-        </div>
-      </div>
-
-      <ul className="overflow-hidden rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800">
+    // Fills the row's height (the side column sets it when it's taller); the
+    // category rows share any extra space so the card ends level with its neighbour.
+    <section className="h-full min-w-0">
+      <ul className="flex h-full flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800">
         {MAIN_CATEGORIES.map((cat) => {
           const planned = draft[cat] ?? 0;
           const avg = avg2026[cat] ?? 0;
           const last = lastMonth[cat] ?? 0;
           return (
-            <li key={cat} className="flex items-center gap-3 border-b border-gray-50 px-4 py-3 last:border-0 dark:border-gray-800/60 sm:gap-4 sm:px-5">
+            <li key={cat} className="flex flex-1 items-center gap-3 border-b border-gray-50 px-4 py-3 last:border-0 dark:border-gray-800/60 sm:gap-4 sm:px-5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="truncate text-sm font-semibold">{cat}</span>
@@ -77,5 +61,28 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
         })}
       </ul>
     </section>
+  );
+}
+
+/** "The plan" title and the bar legend; sits above the plan card, outside it. */
+export function PlannerHeading({ lastMonthName }: { lastMonthName: string }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 className="text-lg font-extrabold tracking-tight">The plan</h2>
+        <p className="text-xs text-gray-400">Saves as you go</p>
+      </div>
+      <div className="flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400">
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-4 rounded-full bg-gradient-to-r from-[#8ea3c7] to-[#5a6f95]" /> Plan
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-3 w-0.5 rounded bg-gray-400" /> 2026 average
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-3 w-0.5 rounded bg-[#c8b58f]" /> {lastMonthName}
+        </span>
+      </div>
+    </div>
   );
 }

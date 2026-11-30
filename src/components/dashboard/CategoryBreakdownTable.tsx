@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { gbp0 as gbp } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
+import { catColor } from "../../lib/repayments";
 
 export interface BreakdownRow {
   category: string;
@@ -28,17 +29,16 @@ export default function CategoryBreakdownTable({
   renderBudget?: (row: BreakdownRow) => ReactNode;
   totals?: { budget: number; spent: number };
 }) {
-  const th = "py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400";
-  const num = "py-3 pl-4 text-right tabular-nums";
-  const remainingClass = (n: number) => (n < 0 ? STATUS.over : STATUS.under);
+  const th = "pb-2.5 pt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-gray-400 dark:text-gray-500";
+  const num = "py-2.5 pl-4 text-right tabular-nums";
 
   return (
     <div className="hidden overflow-x-auto md:block">
       <table className="w-full min-w-[640px] text-sm">
         <colgroup>
-          <col className="w-[20%]" />
-          <col className="w-[15%]" />
-          <col className="w-[15%]" />
+          <col className="w-[22%]" />
+          <col className="w-[13%]" />
+          <col className="w-[13%]" />
           <col className="w-[15%]" />
           <col />
         </colgroup>
@@ -52,60 +52,73 @@ export default function CategoryBreakdownTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50 dark:divide-gray-800/60">
-          {rows.map((row) => {
-            const pct = usedPct(row.budget, row.spent);
-            const remaining = row.budget - row.spent;
-            return (
-              <tr key={row.category} className="hover:bg-gray-50 dark:hover:bg-gray-800/40">
-                <td className="py-3 pl-6 font-medium text-gray-800 dark:text-gray-100">{row.category}</td>
-                <td className={`${num} text-gray-900 dark:text-white`}>
-                  {renderBudget ? renderBudget(row) : gbp(row.budget)}
-                </td>
-                <td className={`${num} text-gray-600 dark:text-gray-300`}>{gbp(row.spent)}</td>
-                <td className={`${num} font-semibold ${remainingClass(remaining)}`}>{gbp(remaining)}</td>
-                <td className="py-3 pl-10 pr-6">
-                  <div className="flex items-center gap-3">
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-                      <div
-                        className={`h-full rounded-full transition-all ${usedBarColor(pct)}`}
-                        style={{ width: `${Math.min(pct, 100)}%` }}
-                      />
-                    </div>
-                    <span className="w-10 shrink-0 text-right text-xs tabular-nums text-gray-400">
-                      {pct >= 999 ? "—" : `${pct.toFixed(0)}%`}
-                    </span>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
+          {rows.map((row) => (
+            <tr key={row.category} className="transition-colors hover:bg-gray-50 dark:hover:bg-white/[0.02]">
+              <td className="py-2.5 pl-6">
+                <span className="flex items-center gap-2.5 font-medium text-gray-800 dark:text-gray-100">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: catColor(row.category) }} />
+                  {row.category}
+                </span>
+              </td>
+              <td className={`${num} text-gray-900 dark:text-white`}>
+                {renderBudget ? renderBudget(row) : gbp(row.budget)}
+              </td>
+              <td className={`${num} text-gray-500 dark:text-gray-400`}>{gbp(row.spent)}</td>
+              <td className={num}>
+                <RemainingPill amount={row.budget - row.spent} />
+              </td>
+              <td className="py-2.5 pl-10 pr-6">
+                <UsedBar pct={usedPct(row.budget, row.spent)} />
+              </td>
+            </tr>
+          ))}
         </tbody>
         {totals && (
           <tfoot>
-            <tr className="border-t-2 border-gray-200 dark:border-gray-700">
-              <td className="py-3 pl-6 text-xs font-bold uppercase tracking-wider text-gray-900 dark:text-white">Total</td>
-              <td className={`${num} font-bold text-gray-900 dark:text-white`}>{gbp(totals.budget)}</td>
-              <td className={`${num} font-bold text-gray-900 dark:text-white`}>{gbp(totals.spent)}</td>
-              <td className={`${num} font-bold ${remainingClass(totals.budget - totals.spent)}`}>
-                {gbp(totals.budget - totals.spent)}
+            <tr className="border-t border-gray-100 bg-gray-50/70 dark:border-gray-800 dark:bg-white/[0.025]">
+              <td className="py-3 pl-6 text-[11px] font-bold uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400">Total</td>
+              <td className={`${num} py-3 font-bold text-gray-900 dark:text-white`}>{gbp(totals.budget)}</td>
+              <td className={`${num} py-3 font-bold text-gray-900 dark:text-white`}>{gbp(totals.spent)}</td>
+              <td className={`${num} py-3`}>
+                <RemainingPill amount={totals.budget - totals.spent} strong />
               </td>
               <td className="py-3 pl-10 pr-6">
-                <div className="flex items-center gap-3">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-                    <div
-                      className={`h-full rounded-full ${usedBarColor(usedPct(totals.budget, totals.spent))}`}
-                      style={{ width: `${Math.min(usedPct(totals.budget, totals.spent), 100)}%` }}
-                    />
-                  </div>
-                  <span className="w-10 shrink-0 text-right text-xs font-semibold tabular-nums text-gray-500 dark:text-gray-300">
-                    {usedPct(totals.budget, totals.spent) >= 999 ? "—" : `${usedPct(totals.budget, totals.spent).toFixed(0)}%`}
-                  </span>
-                </div>
+                <UsedBar pct={usedPct(totals.budget, totals.spent)} strong />
               </td>
             </tr>
           </tfoot>
         )}
       </table>
+    </div>
+  );
+}
+
+/** Remaining as a soft pill: green left, red over, grey when spot on. */
+function RemainingPill({ amount, strong = false }: { amount: number; strong?: boolean }) {
+  const n = Math.round(amount);
+  const tone =
+    n < 0
+      ? `bg-[#e0786f]/10 ${STATUS.over}`
+      : n > 0
+        ? `bg-[#a9c48f]/15 ${STATUS.under}`
+        : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400";
+  return (
+    <span className={`inline-block min-w-[3.5rem] rounded-full px-2.5 py-0.5 text-center text-xs tabular-nums ${strong ? "font-bold" : "font-semibold"} ${tone}`}>
+      {n < 0 ? `−${gbp(-n)}` : gbp(n)}
+    </span>
+  );
+}
+
+/** Share of the budget used, as a slim bar with the percentage beside it. */
+function UsedBar({ pct, strong = false }: { pct: number; strong?: boolean }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+        <div className={`h-full rounded-full transition-all ${usedBarColor(pct)}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+      </div>
+      <span className={`w-10 shrink-0 text-right text-xs tabular-nums ${strong ? "font-semibold text-gray-600 dark:text-gray-300" : "text-gray-400"}`}>
+        {pct >= 999 ? "—" : `${pct.toFixed(0)}%`}
+      </span>
     </div>
   );
 }

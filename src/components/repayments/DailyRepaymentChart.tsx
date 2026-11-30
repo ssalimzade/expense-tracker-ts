@@ -44,7 +44,8 @@ export default function DailyRepaymentChart({ repayments, visibleMonths }: Props
   const countOn = (date: string) => repaymentsOnDate(repayments, date).length;
 
   return (
-    <Card>
+    // Stretches to the Breakdown card's height beside it; the rows share the space.
+    <Card className="flex flex-col">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">
@@ -58,14 +59,14 @@ export default function DailyRepaymentChart({ repayments, visibleMonths }: Props
       </div>
       <ChartLegend className="mb-4" items={cats.map((c) => ({ label: c, color: catColor(c) }))} />
 
-      <ul className="space-y-1">
+      <ul className="flex flex-1 flex-col gap-1">
         {raw.map((d) => {
           const past = d.date < today;
           const [y, m, day] = d.date.split("-").map(Number);
           const label = new Date(y, m - 1, day).toLocaleString("en-GB", { day: "numeric", month: "short" });
           const n = countOn(d.date);
           return (
-            <li key={d.date}>
+            <li key={d.date} className="flex max-h-24 flex-1">
               <button
                 type="button"
                 onClick={() => setSelected(d.date)}
