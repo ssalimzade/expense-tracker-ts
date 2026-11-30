@@ -37,7 +37,7 @@ export default function HistoryTab() {
   // The year follows the chosen month; picking a year jumps to its latest snapshot.
   const year = month?.slice(0, 4) ?? null;
   const years = [...new Set(allMonths.map((m) => m.slice(0, 4)))].sort().reverse();
-  const yearMonths = allMonths.filter((m) => m.startsWith(year ?? "")).reverse();
+  const yearMonths = year ? allMonths.filter((m) => m.startsWith(year)).reverse() : [];
   const pickYear = (y: string) => {
     const latest = allMonths.filter((m) => m.startsWith(y)).pop();
     if (latest) setMonth(latest);
@@ -87,8 +87,11 @@ export default function HistoryTab() {
               return (
                 <button
                   key={m}
+                  type="button"
+                  aria-pressed={active}
                   onClick={() => setMonth(m)}
-                  className={`shrink-0 rounded-2xl px-4 py-2 text-sm font-bold transition ${
+                  // py-2.5 matches the year switch's height, so the row lines up.
+                  className={`shrink-0 rounded-2xl px-4 py-2.5 text-sm font-bold transition ${
                     active
                       ? "bg-gray-900 text-white shadow-md dark:bg-white dark:text-gray-900"
                       : "bg-white text-gray-700 ring-1 ring-gray-200 hover:ring-gray-300 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-800"
