@@ -33,6 +33,7 @@ export function useToggleRepaymentTick() {
       if (!latest) throw new Error("Ticks not loaded");
       return saveRepaymentTicks(latest);
     },
+    mutationKey: TICKS_KEY,
     scope: { id: "repayment-ticks" },
     onMutate: async ({ date, key }) => {
       await qc.cancelQueries({ queryKey: TICKS_KEY });
@@ -47,7 +48,11 @@ export function useToggleRepaymentTick() {
       qc.setQueryData(TICKS_KEY, next);
     },
     meta: { error: "Couldn't save tick" },
-    onSettled: () => qc.invalidateQueries({ queryKey: TICKS_KEY }),
+    // Refetch only after the last queued save: refetching between saves would
+    // overwrite later taps' optimistic ticks before their own save sends them.
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: TICKS_KEY }) <= 1) return qc.invalidateQueries({ queryKey: TICKS_KEY });
+    },
   });
 }
 

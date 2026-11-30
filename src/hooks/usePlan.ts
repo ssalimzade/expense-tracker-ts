@@ -28,6 +28,7 @@ export function useUpdateParitySettings() {
       if (!latest) throw new Error("Settings not loaded");
       return saveParitySettings(latest);
     },
+    mutationKey: PARITY_KEY,
     scope: { id: "parity-settings" },
     onMutate: async (update) => {
       await qc.cancelQueries({ queryKey: PARITY_KEY });
@@ -36,7 +37,11 @@ export function useUpdateParitySettings() {
       if (prev) qc.setQueryData(PARITY_KEY, update(prev));
     },
     meta: { error: "Couldn't save" },
-    onSettled: () => qc.invalidateQueries({ queryKey: PARITY_KEY }),
+    // Refetch only after the last queued save: refetching between saves would
+    // overwrite later changes' optimistic state before their own save sends it.
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: PARITY_KEY }) <= 1) return qc.invalidateQueries({ queryKey: PARITY_KEY });
+    },
   });
 }
 
