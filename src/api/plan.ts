@@ -19,18 +19,24 @@ export interface PaydayEdits {
   targets?: Record<string, number>;
   notes?: Record<string, string>;
   formulas?: Record<string, string>;
-  check?: PaydayCheck;
+  /** The page's own capture (separate from the Budget tab's): balances and check, frozen. */
+  capture?: PaydayCapture;
 }
 
-/** The "On the 1st" check as it stood when the month's balances were captured. */
+/** The "On the 1st" check as it stood when the page was captured. */
 export interface PaydayCheck {
-  /** The capture it belongs to (balance_data captured_at); a recapture takes a new one. */
-  at: string;
   budget: number;
   flex: number;
   bills: number;
   billsWhy: string;
   total: number;
+}
+
+/** Capture balances on the Payday page: when, every account's balance, and the check. */
+export interface PaydayCapture {
+  at: string;
+  balances: Record<string, number>;
+  check: PaydayCheck;
 }
 
 export type DebitSource =

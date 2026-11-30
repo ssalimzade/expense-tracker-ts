@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTransactions } from "../../hooks/useTransactions";
 import { useBudget } from "../../hooks/useBudget";
 import { useRent, useSaveRentMonth } from "../../hooks/useRent";
@@ -12,8 +12,8 @@ import { useProjections } from "../../hooks/useProjections";
 import { useRemuneration } from "../../hooks/useRemuneration";
 import { useRepayments } from "../../hooks/useRepayments";
 import { budgetTotal } from "../../hooks/useParityCheck";
-import type { PaydayCheck, PaydayEdits, ParitySettings } from "../../api/plan";
-import { ACCOUNT_KEYS, effectiveBalance, isAutoSource, type AccountKey } from "../../lib/balances";
+import type { PaydayCapture, PaydayEdits, ParitySettings } from "../../api/plan";
+import { ACCOUNT_KEYS, isAutoSource, type AccountKey } from "../../lib/balances";
 import { dayMonth, monthName } from "../../lib/parity";
 import { paydayPlan, type PaydayStep } from "../../lib/payday";
 import { flexSchedule } from "../../lib/repayments";
@@ -353,20 +353,29 @@ function PaydayMonth({
     return typeof v === "number" ? v : undefined;
   };
   /** Typed over the bank's figure, on the Budget tab's cards or this page's. */
-  // Captured on the Budget tab: the month is fixed at what was saved.
-  const captured = shared && !!values.captured_at;
+  // This page's own capture, separate from the Budget tab's: its balances and
+  // check stay as they were, whatever the Budget tab or the bank do later.
+  const pcap = edits.capture;
+  const captured = !!pcap;
+  // Captured on the Budget tab: that tab's figures for the month are fixed.
+  const budgetCaptured = shared && !!values.captured_at;
   const typedIn = (k: AccountKey) =>
-    !captured && isAutoSource(k) && (shared ? !!values[`${k}_manual`] : edits.balances?.[k] != null);
-  const shown = (k: AccountKey): number => {
-    if (captured) return values[k] ?? 0;
+    !captured && !budgetCaptured && isAutoSource(k) && (shared ? !!values[`${k}_manual`] : edits.balances?.[k] != null);
+  /** What the page would show with no capture of its own: the Budget tab's figures or the bank's. */
+  const liveShown = (k: AccountKey): number => {
+    if (budgetCaptured) return values[k] ?? 0;
     if (!isAutoSource(k)) return shared ? values.savings ?? 0 : edits.balances?.[k] ?? values.savings ?? 0;
     if (typedIn(k)) return shared ? values[k] ?? 0 : edits.balances![k];
     return bank(k) ?? values[k] ?? 0;
   };
+  const shown = (k: AccountKey): number => (pcap ? pcap.balances[k] ?? 0 : liveShown(k));
   // Same rule as the Budget tab: typing a figure pins it; clearing it goes
   // back to the bank's.
   const commitBalance = (k: AccountKey, n: number) => {
-    if (shared) {
+    if (pcap) {
+      // Captured here: a change goes into this page's frozen copy only.
+      setCapture({ ...pcap, balances: { ...pcap.balances, [k]: n } });
+    } else if (shared) {
       const next = { ...values, [k]: n } as BalanceValues;
       if (isAutoSource(k)) (next as unknown as Record<string, unknown>)[`${k}_manual`] = n !== 0;
       setDraft(next);
@@ -393,7 +402,7 @@ function PaydayMonth({
   const day = month === current ? Number(today.slice(8, 10)) : past ? 31 : 0;
   const flex = { next: flexSchedule(reps, target, MAIN_CATEGORIES) };
 
-  const plan = paydayPlan({
+  const planWith = (balances: Record<string, number>) => paydayPlan({
     month,
     day,
     transactions,
@@ -412,6 +421,11 @@ function PaydayMonth({
     flex,
     ticksFor: (m) => settings.payday[m] ?? {},
   });
+  const plan = planWith(balances);
+  // Recapture reads the live figures, not the frozen ones.
+  const liveBalances: Record<string, number> = {};
+  for (const k of ACCOUNT_KEYS) liveBalances[k] = liveShown(k);
+  const livePlan = () => (pcap ? planWith(liveBalances) : plan);
 
   const toggle = (id: string) =>
     update((s) => {
@@ -420,7 +434,7 @@ function PaydayMonth({
       else forMonth[id] = true;
       return { ...s, payday: { ...s.payday, [target]: forMonth } };
     });
-  type MapKind = Exclude<keyof PaydayEdits, "check">;
+  type MapKind = Exclude<keyof PaydayEdits, "capture">;
   const edit = <K extends MapKind>(kind: K, key: string, value: NonNullable<PaydayEdits[K]>[string] | null) =>
     update((s) => {
       const e: PaydayEdits = { ...(s.paydayEdits[target] ?? {}) };
@@ -434,9 +448,17 @@ function PaydayMonth({
       else delete all[target];
       return { ...s, paydayEdits: all };
     });
-  /** Keep the check as it stands for this capture. */
-  const freezeCheck = (check: PaydayCheck) =>
-    update((s) => ({ ...s, paydayEdits: { ...s.paydayEdits, [target]: { ...(s.paydayEdits[target] ?? {}), check } } }));
+  /** Save (or, with null, drop) this page's capture. */
+  const setCapture = (capture: PaydayCapture | null) =>
+    update((s) => {
+      const e: PaydayEdits = { ...(s.paydayEdits[target] ?? {}) };
+      if (capture) e.capture = capture;
+      else delete e.capture;
+      const all = { ...s.paydayEdits };
+      if (Object.keys(e).length) all[target] = e;
+      else delete all[target];
+      return { ...s, paydayEdits: all };
+    });
 
   /**
    * Tick or untick a Rent-tab item for the salary's month, in the Rent tab
@@ -474,13 +496,20 @@ function PaydayMonth({
       return { ...s, paydayEdits: all };
     });
 
-  /** Same as the Budget tab's button: every card as it stands now, with the time. */
+  /**
+   * This page's Capture balances: every balance as the page shows it now, and
+   * the check on the right, saved with the time. The Budget tab's capture is
+   * its own and isn't touched. Recapture reads the live figures again.
+   */
   const captureBalances = () => {
-    const unfrozen = { ...values, captured_at: null };
-    const next: BalanceValues = { ...values, captured_at: new Date().toISOString() };
-    for (const k of ACCOUNT_KEYS) next[k] = Math.round(effectiveBalance(k, unfrozen, live, true) * 100) / 100;
-    setDraft(next);
-    saveBalance.mutate(next, { onSettled: () => setDraft(null) });
+    const balances: Record<string, number> = {};
+    for (const k of ACCOUNT_KEYS) balances[k] = Math.round(liveShown(k) * 100) / 100;
+    const n = livePlan().allocation.needed;
+    setCapture({
+      at: new Date().toISOString(),
+      balances,
+      check: { budget: n.budget, flex: n.flex, bills: n.bills, billsWhy: n.billsWhy, total: n.total },
+    });
   };
 
   const name = monthName(month);
@@ -523,18 +552,26 @@ function PaydayMonth({
                   {endLabel}: {balancesNote}. {onLabel}: what you want in each once {targetName}'s payday is done.
                 </p>
               </div>
-              {/* The Budget tab's Capture balances, here too: one press freezes the
-                  month's balances and, with them, the check on the right. */}
-              {captured ? (
-                <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#8fae73]/10 px-2.5 py-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
-                  ✓ Captured {new Date(values.captured_at!).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}
+              {/* This page's own Capture balances, separate from the Budget tab's:
+                  one press freezes the balances here and the check on the right. */}
+              {pcap ? (
+                <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
+                  ✓ Captured {new Date(pcap.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}
+                  {month === current && (
+                    <button type="button" onClick={captureBalances} disabled={!canEdit} className="rounded-full px-2 py-0.5 text-gray-500 hover:bg-black/5 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100">
+                      Recapture
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setCapture(null)} disabled={!canEdit} className="rounded-full px-2 py-0.5 text-gray-500 hover:bg-black/5 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100">
+                    Unfreeze
+                  </button>
                 </span>
               ) : (
                 month === current && (
                   <button
                     type="button"
                     onClick={captureBalances}
-                    disabled={saveBalance.isPending}
+                    disabled={!canEdit}
                     title="Save every balance as it is now, so the bank's later figures never change this month"
                     className={`flex shrink-0 items-center gap-1.5 rounded-full active:translate-y-0 disabled:opacity-50 ${ACTION_TONE.projections}`}
                   >
@@ -564,8 +601,8 @@ function PaydayMonth({
                     <div className={ROW}>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{a.label}</span>
-                        {captured ? (
-                          <span className="block text-[10px] text-[#5d7a45] dark:text-[#a9c48f]">captured</span>
+                        {captured || budgetCaptured ? (
+                          <span className="block text-[10px] text-[#5d7a45] dark:text-[#a9c48f]">{captured ? "captured" : "captured on Budget"}</span>
                         ) : !isAutoSource(k) ? (
                           <span className="block text-[10px] text-gray-400">typed · no bank feed</span>
                         ) : typed ? (
@@ -637,13 +674,10 @@ function PaydayMonth({
             ))}
           </ul>
           {/* What the accounts should hold on the 1st, against what you've planned. */}
-          {captured && canEdit && edits.check?.at !== values.captured_at && (
-            <FreezeCheck at={values.captured_at!} needed={alloc.needed} onFreeze={freezeCheck} />
-          )}
           {(() => {
-            // Once the month's balances are captured, so is this check: later
+            // Captured on this page: the check stays as it was then; later
             // changes to the budget, Flex or bills don't move it.
-            const frozen = captured && edits.check?.at === values.captured_at ? edits.check : null;
+            const frozen = pcap?.check ?? null;
             const n = frozen ?? alloc.needed;
             const diff = Math.round(planTotal - n.total);
             const ok = diff === 0;
@@ -746,12 +780,3 @@ function PaydayMonth({
   );
 }
 
-/** Saves the check as it stands now, once, for the capture it belongs to. */
-function FreezeCheck({ at, needed, onFreeze }: { at: string; needed: Omit<PaydayCheck, "at">; onFreeze: (c: PaydayCheck) => void }) {
-  useEffect(() => {
-    onFreeze({ at, budget: needed.budget, flex: needed.flex, bills: needed.bills, billsWhy: needed.billsWhy, total: needed.total });
-    // Once per capture: the parent stops rendering this when the check is saved.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at]);
-  return null;
-}
