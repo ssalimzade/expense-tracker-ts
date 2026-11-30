@@ -221,13 +221,6 @@ month's budget − the Flex in it + bills paid by direct debit (not in the
 budget, and still to leave). The 1st's total should equal it; a warning says
 by how much it's over or under.
 
-**Left to allocate** = what there is after payday − what you've put in the
-accounts for the 1st. After payday = every account (AMEX owed counted out)
-[+ the salary, if it hasn't landed] − what leaves your accounts on payday and
-isn't done yet (rent, pots, bills with no direct debit, home contribution,
-savings, investments) − this month's unpaid bills and pots with no direct
-debit − the rest of this month's budget.
-
 Stored in `app_config.parity_settings`: ticks per salary month in `payday`;
 the page list in `paydayMonths`; and per salary month in `paydayEdits`, the
 balances typed in for the 1st (`targets`, £0 when absent), a note per account (`notes`), and the sum a balance for the 1st was typed as (`formulas`, e.g. `600-15.5+99`; shown on hover) and typed-over balances for a page

@@ -328,8 +328,6 @@ function PaydayMonth({
   const saveRent = useSaveRentMonth();
   // What was just saved, shown until the refetch lands.
   const [draft, setDraft] = useState<BalanceValues | null>(null);
-  const [showAvail, setShowAvail] = useState(false);
-  const availId = useId();
   const [showDebits, setShowDebits] = useState(false);
   const debitsId = useId();
 
@@ -580,38 +578,6 @@ function PaydayMonth({
               <span className="pr-2 text-right text-sm font-bold tabular-nums text-gray-900 dark:text-white">{signed(total)}</span>
               <span className="pr-2 text-right text-sm font-bold tabular-nums text-gray-900 dark:text-white">{signed(planTotal)}</span>
             </div>
-            {/* What's left to put somewhere, and where that comes from. */}
-            <button
-              type="button"
-              onClick={() => setShowAvail((v) => !v)}
-              aria-expanded={showAvail}
-              aria-controls={showAvail ? availId : undefined}
-              className="flex w-full items-center gap-2 border-t border-gray-100 px-4 py-2.5 text-left text-sm dark:border-gray-800 sm:px-6"
-            >
-              <span className="flex-1 font-semibold text-gray-700 dark:text-gray-200">Left to allocate</span>
-              <span className={`font-bold tabular-nums ${alloc.unallocated < -0.5 ? BAD : "text-gray-900 dark:text-white"}`}>{signed(alloc.unallocated)}</span>
-              <svg viewBox="0 0 16 16" fill="currentColor" className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${showAvail ? "rotate-180" : ""}`} aria-hidden>
-                <path d="M4.2 6.2a.75.75 0 0 1 1.06 0L8 8.94l2.74-2.74a.75.75 0 1 1 1.06 1.06l-3.27 3.27a.75.75 0 0 1-1.06 0L4.2 7.26a.75.75 0 0 1 0-1.06Z" />
-              </svg>
-            </button>
-            {showAvail && (
-              <ul id={availId} className="space-y-1 border-t border-gray-100 px-4 py-3 text-xs tabular-nums dark:border-gray-800 sm:px-6">
-                {alloc.lines.map((l) => (
-                  <li key={l.label} className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
-                    <span className="min-w-0">{l.label}</span>
-                    <span className="shrink-0">{signed(l.amount)}</span>
-                  </li>
-                ))}
-                <li className="flex justify-between gap-3 border-t border-gray-100 pt-1 font-semibold text-gray-800 dark:border-gray-800 dark:text-gray-100">
-                  <span>After payday</span>
-                  <span>{signed(alloc.available)}</span>
-                </li>
-                <li className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
-                  <span>Put in accounts for {onLabel}</span>
-                  <span>{signed(-planTotal)}</span>
-                </li>
-              </ul>
-            )}
           </section>
 
           <section className={`${SURFACE} overflow-hidden`}>
