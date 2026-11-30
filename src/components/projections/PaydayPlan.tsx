@@ -14,7 +14,7 @@ import type { PaydayEdits, ParitySettings } from "../../api/plan";
 import { ACCOUNT_KEYS, isAutoSource, type AccountKey } from "../../lib/balances";
 import { dayMonth, monthName } from "../../lib/parity";
 import { paydayPlan, type PaydayStep } from "../../lib/payday";
-import { flexDueIn, flexSchedule } from "../../lib/repayments";
+import { flexSchedule } from "../../lib/repayments";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { totalSpend } from "../../lib/spend";
 import { addMonths } from "../../lib/savingsGoal";
@@ -23,13 +23,9 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import { QueryState } from "../common";
 import MoneyInput from "../MoneyInput";
 import { evaluate, isSum, pretty } from "../../lib/formula";
-import { cardStyle } from "../dashboard/BalanceSection";
 import DebitsEditor from "./DebitsEditor";
 
 const SURFACE = "rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800";
-const LABEL = "text-xs font-bold uppercase tracking-[0.14em] text-gray-400";
-const CARD =
-  "relative rounded-2xl ring-1 before:absolute before:inset-x-5 before:top-0 before:h-1 before:rounded-b-full px-2 py-2 text-center sm:px-4 sm:py-4";
 /** One account row: name, the last day, the 1st — the same columns at every width. */
 const ROW =
   "grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-x-2 px-4 sm:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem] sm:gap-x-3 sm:px-6 lg:grid-cols-[minmax(7rem,11rem)_7.5rem_7.5rem_minmax(0,1fr)]";
@@ -332,9 +328,7 @@ function PaydayMonth({
   const [showAvail, setShowAvail] = useState(false);
   const availId = useId();
   const [showDebits, setShowDebits] = useState(false);
-  const [showFlex, setShowFlex] = useState(false);
   const debitsId = useId();
-  const flexId = useId();
 
   const queries: { isLoading: boolean; error: Error | null }[] = [tx, budget, nextBudget, rent, balance, liveQ, debits, savings, projections, remuneration, repayments, history];
   const error = queries.find((q) => q.error)?.error ?? null;
@@ -464,8 +458,6 @@ function PaydayMonth({
   const endLabel = dayMonth(alloc.from);
   const onLabel = dayMonth(alloc.on);
 
-  const flexItems = flexDueIn(reps, target);
-  const flexTotal = flex.next.all;
 
   const balancesNote =
     month === current
@@ -604,65 +596,6 @@ function PaydayMonth({
           </section>
 
           <section className={`${SURFACE} overflow-hidden`}>
-            <p className="px-4 pt-3 text-sm font-semibold text-gray-800 dark:text-gray-100 sm:px-6">{targetName}'s payday</p>
-            <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-              {steps.map((s) => (
-                <StepRow key={s.id} step={s} onToggle={() => toggle(s.id)} disabled={!canEdit} />
-              ))}
-            </ul>
-          </section>
-        </div>
-
-        <div className="space-y-4">
-          {/* Next month's Flex, straight off the Repayments tab. */}
-          <section>
-            <p className={`${LABEL} mb-2`}>{targetName} repayments</p>
-            {(() => {
-              const { text, bg, border } = cardStyle(0, true);
-              return (
-                <div className={`${CARD} ${border} ${bg} !px-4 !py-4`}>
-                  <p className="text-[10px] font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400 sm:text-xs">Flex from Monzo</p>
-                  <p className={`mt-1.5 text-2xl font-bold tabular-nums tracking-tight ${text}`}>{gbp0(flexTotal)}</p>
-                  <p className="mt-1 text-[11px] text-gray-400">
-                    {flexItems.length
-                      ? `${flexItems.length} payment${flexItems.length === 1 ? "" : "s"} · ${
-                          flexItems[0].date === flexItems[flexItems.length - 1].date
-                            ? `all on ${dayMonth(flexItems[0].date)}`
-                            : `${dayMonth(flexItems[0].date)} – ${dayMonth(flexItems[flexItems.length - 1].date)}`
-                        }`
-                      : `Nothing scheduled for ${targetName}`}
-                  </p>
-                  {flexItems.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setShowFlex((v) => !v)}
-                        aria-expanded={showFlex}
-                        aria-controls={showFlex ? flexId : undefined}
-                        className="mt-2 text-xs font-semibold text-gray-500 underline"
-                      >
-                        {showFlex ? "Hide payments" : "Show payments"}
-                      </button>
-                      {showFlex && (
-                        <ul id={flexId} className="mt-2 max-h-72 space-y-1 overflow-y-auto overscroll-contain border-t border-gray-100 pt-2 text-left text-xs tabular-nums dark:border-gray-800">
-                          {flexItems.map((f, i) => (
-                            <li key={`${f.date}-${f.description}-${i}`} className="flex gap-2 text-gray-600 dark:text-gray-300">
-                              <span className="w-12 shrink-0 text-gray-400">{dayMonth(f.date)}</span>
-                              <span className="min-w-0 flex-1 truncate" title={`${f.description} · ${f.category}`}>
-                                {f.description}
-                              </span>
-                              <span className="shrink-0">{gbp0(f.amount)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </>
-                  )}
-                </div>
-              );
-            })()}
-          </section>
-          <section className={`${SURFACE} overflow-hidden`}>
             <button
               type="button"
               onClick={() => setShowDebits((v) => !v)}
@@ -687,6 +620,51 @@ function PaydayMonth({
             )}
           </section>
         </div>
+
+        {/* Payday, and what the accounts should hold on the 1st once it's done. */}
+        <section className={`${SURFACE} overflow-hidden lg:sticky lg:top-4`}>
+          <p className="px-4 pt-3 text-sm font-semibold text-gray-800 dark:text-gray-100 sm:px-6">{targetName}'s payday</p>
+          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+            {steps.map((s) => (
+              <StepRow key={s.id} step={s} onToggle={() => toggle(s.id)} disabled={!canEdit} />
+            ))}
+          </ul>
+          <div className="border-t border-dashed border-gray-200 px-4 py-3 text-sm tabular-nums dark:border-gray-700 sm:px-6">
+            <p className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
+              <span>{targetName} budget</span>
+              <span>{gbp0(alloc.needed.budget)}</span>
+            </p>
+            {alloc.needed.flex > 0.5 && (
+              <p className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
+                <span>Less Flex from Monzo</span>
+                <span>−{gbp0(alloc.needed.flex)}</span>
+              </p>
+            )}
+            {alloc.needed.bills > 0.5 && (
+              <p className="flex justify-between gap-3 text-gray-600 dark:text-gray-300" title={alloc.needed.billsWhy}>
+                <span className="underline decoration-dotted decoration-gray-400 underline-offset-4">Plus bills by direct debit</span>
+                <span>+{gbp0(alloc.needed.bills)}</span>
+              </p>
+            )}
+            <p className="mt-1 flex justify-between gap-3 border-t border-gray-100 pt-1 font-semibold text-gray-800 dark:border-gray-800 dark:text-gray-100">
+              <span>Should be in your accounts on {onLabel}</span>
+              <span>{signed(alloc.needed.total)}</span>
+            </p>
+            <p className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
+              <span>Your {onLabel} total</span>
+              <span>{signed(planTotal)}</span>
+            </p>
+            {(() => {
+              const diff = Math.round(planTotal - alloc.needed.total);
+              if (diff === 0) return <p className="mt-2 text-xs font-semibold text-[#5d7a45] dark:text-[#a9c48f]">✓ They match</p>;
+              return (
+                <p className="mt-2 rounded-xl bg-[#d9a86a]/10 px-3 py-2 text-xs font-semibold text-[#8a5a1c] dark:text-[#e8c38f]">
+                  ⚠ Your {onLabel} total is {gbp0(Math.abs(diff))} {diff > 0 ? "more" : "less"} than it should be.
+                </p>
+              );
+            })()}
+          </div>
+        </section>
       </div>
 
       {onRemove && (

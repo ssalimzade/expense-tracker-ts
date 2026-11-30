@@ -61,6 +61,8 @@ export interface PaydayAllocationPlan {
   accounts: PaydayAllocation[];
   /** available − Σ plans: what's not given to any account yet. */
   unallocated: number;
+  /** What the accounts should hold on the 1st: budget − its Flex + bills by direct debit. */
+  needed: { budget: number; flex: number; bills: number; billsWhy: string; total: number };
 }
 
 export interface PaydayPlan {
@@ -170,13 +172,23 @@ export function paydayPlan(inp: PaydayInputs): PaydayPlan {
     if (amount > 0) steps.push({ id, kind: "out", title, detail: "From the Savings tab", amount, done: tick(id), auto: false });
   }
 
-  const outside = Math.max(0, inp.flex.next.all - inp.flex.next.budget);
+  // 4. Next month's Flex, out of Monzo on the 1st — tick it once it's gone.
+  if (inp.flex.next.all > 0.5)
+    steps.push({
+      id: "flex",
+      kind: "out",
+      title: "Flex from Monzo",
+      detail: "From the Repayments tab",
+      amount: inp.flex.next.all,
+      done: tick("flex"),
+      auto: false,
+    });
 
   return {
     target,
     mode,
     steps,
-    allocation: allocate(inp, { target, salaryToCome: landed ? 0 : salaryIn, steps, outside }),
+    allocation: allocate(inp, { target, salaryToCome: landed ? 0 : salaryIn, steps }),
   };
 }
 
@@ -210,7 +222,7 @@ function debitsWhy(due: DueDebit[]) {
  */
 function allocate(
   inp: PaydayInputs,
-  ctx: { target: string; salaryToCome: number; steps: PaydayStep[]; outside: number },
+  ctx: { target: string; salaryToCome: number; steps: PaydayStep[] },
 ): PaydayAllocationPlan {
   const { month } = inp;
   const { target } = ctx;
@@ -243,31 +255,32 @@ function allocate(
   });
   const need = new Map(needs.map((a) => [a.key, a]));
 
-  // Monzo pays the month's spending: the budget, and Flex outside it. A
-  // budget category paid by direct debit from another account (EE from
-  // Lloyds) is held there instead, so it isn't counted twice.
-  const elsewhere = needs
-    .filter((a) => a.key !== "monzo")
-    .flatMap((a) => a.debits)
-    .filter((d) => !d.paid && d.month === target && d.debit.source.kind === "category")
-    .reduce((s, d) => s + d.amount, 0);
-  const spending = Math.max(0, budgetTotal(inp.budgets.next) - elsewhere);
-
+  // An account's minimum is its direct debits still to go. A budget-category
+  // debit this month is part of the rest of this month's budget, already
+  // taken off what there is to spread; on Monzo, next month's is part of the
+  // spending money. Neither is held twice.
   const minimumOf = (k: string): { minimum: number; why: string } => {
-    // A budget-category debit this month is part of the rest of this month's
-    // budget, already taken off what there is to spread; on Monzo, next
-    // month's is part of the spending below. Neither is held twice.
     const due = (need.get(k)?.debits ?? []).filter(
       (d) => !d.paid && !(d.debit.source.kind === "category" && (d.month === month || k === "monzo")),
     );
-    const held = sum(due.map((d) => d.amount));
-    if (k === "monzo") {
-      const parts = [`${monthName(target)} budget ${gbp0(spending)}`];
-      if (ctx.outside > 0.5) parts.push(`Flex outside it ${gbp0(ctx.outside)}`);
-      if (due.length) parts.push(debitsWhy(due));
-      return { minimum: spending + ctx.outside + held, why: parts.join(" · ") };
-    }
-    return due.length ? { minimum: held, why: debitsWhy(due) } : { minimum: 0, why: "" };
+    return due.length ? { minimum: sum(due.map((d) => d.amount)), why: debitsWhy(due) } : { minimum: 0, why: "" };
+  };
+
+  // What the accounts should hold on the 1st, all told: next month's budget,
+  // less the Flex in it (gone on the 1st), plus the bills paid by direct
+  // debit (not in the budget; they leave later in the month).
+  const flexInBudget = ctx.steps.some((s) => s.id === "flex") ? inp.flex.next.budget : 0;
+  const billDebits = needs
+    .flatMap((a) => a.debits)
+    .filter((d) => !d.paid && d.debit.source.kind !== "category");
+  const budget = budgetTotal(inp.budgets.next);
+  const bills = sum(billDebits.map((d) => d.amount));
+  const needed = {
+    budget,
+    flex: flexInBudget,
+    bills,
+    billsWhy: billDebits.length ? debitsWhy(billDebits) : "",
+    total: budget - flexInBudget + bills,
   };
 
   // Every account starts at £0 on the 1st: the plan is what you type in.
@@ -286,5 +299,6 @@ function allocate(
     available,
     accounts,
     unallocated: available - sum(accounts.map((a) => a.plan)),
+    needed,
   };
 }

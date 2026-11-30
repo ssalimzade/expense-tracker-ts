@@ -208,8 +208,16 @@ Under an account that must hold money, its **minimum** and why:
 - **Bill accounts** (Santander, Lloyds, Chase): their direct debits due before
   the next payday (the rest of this month's and all of next month's). Direct
   debits haven't gone by the 1st, so the money must still be there.
-- **Monzo**: next month's budget (less budget categories paid by direct debit
-  from another account) + Flex outside the budget + its own direct debits.
+- **Monzo**: only its own direct debits, if any. Its spending money is
+  checked against the total instead (below).
+
+**Payday checklist** (right of the table): salary, rent, pots, home
+contribution, savings, investments (each shown when the Savings tab plans
+it), and **Flex from Monzo** — next month's Repayments-tab total, ticked once
+it's paid. Underneath: **should be in your accounts on the 1st** = next
+month's budget − the Flex in it + bills paid by direct debit (not in the
+budget, and still to leave). The 1st's total should equal it; a warning says
+by how much it's over or under.
 
 **Left to allocate** = what there is after payday − what you've put in the
 accounts for the 1st. After payday = every account (AMEX owed counted out)

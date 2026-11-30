@@ -89,7 +89,7 @@ describe("paydayPlan", () => {
     expect(a.on).toBe("2026-12-01");
     expect(Object.fromEntries(a.accounts.map((x) => [x.key, [x.minimum, x.plan]]))).toEqual({
       savings: [0, 0],
-      monzo: [1000, 0],
+      monzo: [0, 0],
       chase: [0, 0],
       santander: [32, 0],
       lloyds: [132, 0],
@@ -126,7 +126,7 @@ describe("paydayPlan", () => {
   it("doesn't hold a budget-category debit twice", () => {
     const onMonzo: DirectDebit[] = [...DEBITS, { id: "g", label: "Shop", account: "monzo", source: { kind: "category", name: "Groceries" } }];
     const monzo = paydayPlan(base({ debits: onMonzo, remainingThisMonth: 300 })).allocation.accounts.find((x) => x.key === "monzo")!;
-    expect(monzo.minimum).toBe(1000);
+    expect(monzo.minimum).toBe(0); // its spending money, not a minimum
     const onLloyds: DirectDebit[] = [...DEBITS, { id: "g", label: "Shop", account: "lloyds", source: { kind: "category", name: "Groceries" } }];
     const lloyds = paydayPlan(base({ debits: onLloyds, remainingThisMonth: 300 })).allocation.accounts.find((x) => x.key === "lloyds")!;
     expect(lloyds.minimum).toBe(132 + 1000);
@@ -143,9 +143,12 @@ describe("paydayPlan", () => {
     expect(a.lines.find((l) => l.label === "Rest of November's budget")?.amount).toBe(-150);
   });
 
-  it("adds Flex outside the budget to Monzo's minimum", () => {
-    const a = paydayPlan(base({ flex: { next: { all: 500, budget: 400 } } })).allocation;
-    expect(a.accounts.find((x) => x.key === "monzo")!.minimum).toBe(1100);
+  it("pays next month's Flex from Monzo on payday, and says what the 1st should hold", () => {
+    const p = paydayPlan(base({ flex: { next: { all: 500, budget: 400 } } }));
+    expect(p.steps[p.steps.length - 1]).toMatchObject({ id: "flex", title: "Flex from Monzo", amount: 500, done: false });
+    expect(p.allocation.lines.find((l) => l.label === "Flex from Monzo")?.amount).toBe(-500);
+    // Dec budget 1000 − Flex in it 400 + Wifi 32 + Council Tax 132 by debit
+    expect(p.allocation.needed).toMatchObject({ budget: 1000, flex: 400, bills: 164, total: 764 });
   });
 
   it("always plans the month after the page's month", () => {
