@@ -68,6 +68,20 @@ describe("month offsets", () => {
     expect(out["2026-01"].flat).toMatchObject({ amount: 1900 });
   });
 
+  it("switches exactly at 1 December 2026", async () => {
+    const out = await run([
+      monzo(at("2026-11-30"), "OCTOPUS ENERGY", -40), // still the old rule → October
+      monzo(at("2026-12-01"), "OCTOPUS ENERGY", -50), // new rule → December
+    ]);
+    expect(out["2026-10"].energy).toMatchObject({ amount: 40 });
+    expect(out["2026-12"].energy).toMatchObject({ amount: 50 });
+  });
+
+  it("leaves a January 2027 energy bill out of 2026", async () => {
+    const out = await run([monzo(at("2027-01-08"), "OCTOPUS ENERGY", -90)]);
+    expect(out["2026-12"]?.energy).toBeUndefined();
+  });
+
   it("pulled an energy bill paid in January back into the previous December (old rule)", async () => {
     const out = await run([monzo(at("2026-01-08"), "OCTOPUS ENERGY", -90)], 2025);
     expect(out["2025-12"].energy).toMatchObject({ amount: 90 });
