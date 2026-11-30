@@ -434,8 +434,11 @@ export default function BalanceSection({ month, figures }: { month: string; figu
     const next: BalanceValues = { ...draft, [key]: value };
     if (isAutoSource(key)) {
       if (value === 0) {
-        // Cleared the field → fall back to the live account balance.
+        // Cleared the field → fall back to the live account balance. A
+        // captured month shows saved figures, so the bank's goes in as one.
         (next as Record<string, unknown>)[`${key}_manual`] = false;
+        const bank = live[key as keyof typeof live];
+        if (captured && isCurrentMonth && typeof bank === "number") (next as Record<string, unknown>)[key] = bank;
       } else {
         // Editing an auto card pins it as a manual override that persists.
         (next as Record<string, unknown>)[`${key}_manual`] = true;

@@ -249,7 +249,7 @@ function allocate(
   if (left > 0.005) lines.push({ label: `Rest of ${monthName(month)}'s budget`, amount: -left });
   const available = sum(lines.map((l) => l.amount));
 
-  const needs = accountNeeds({
+  const all = accountNeeds({
     debits: inp.debits,
     rent: inp.rent,
     budgets: inp.budgets,
@@ -259,6 +259,9 @@ function allocate(
     salaryLanded: true, // the page plans the next month, so its debits count too
     balances: inp.balances,
   });
+  // A page for a month still to come (day 0) is about that month's end: its
+  // own debits will have gone by then, so only the planned month's count.
+  const needs = inp.day === 0 ? all.map((a) => ({ ...a, debits: a.debits.filter((d) => d.month !== month) })) : all;
   const need = new Map(needs.map((a) => [a.key, a]));
 
   // An account's minimum is its direct debits still to go. A budget-category

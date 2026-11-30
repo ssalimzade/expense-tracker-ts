@@ -151,6 +151,15 @@ describe("paydayPlan", () => {
     expect(p.allocation.needed).toMatchObject({ budget: 1000, flex: 400, bills: 164, total: 764 });
   });
 
+  it("counts only the planned month's debits on a page still to come", () => {
+    // The Dec page plans January: December's Wifi will have gone by 31 Dec.
+    const a = paydayPlan(base({ month: "2026-12", day: 0, transactions: [] })).allocation;
+    const santander = a.accounts.find((x) => x.key === "santander")!;
+    expect(santander.why).not.toContain("(Dec)");
+    expect(santander.why).toContain("(Jan)");
+    expect(santander.minimum).toBe(32);
+  });
+
   it("always plans the month after the page's month", () => {
     const p = paydayPlan(base({ month: "2026-12", day: 0, transactions: [] }));
     expect(p.target).toBe("2027-01");

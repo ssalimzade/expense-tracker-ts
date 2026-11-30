@@ -53,12 +53,17 @@ export function useSaveDirectDebits() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (list: DirectDebit[]) => saveDirectDebits(list),
+    mutationKey: ["direct-debits"],
     scope: { id: "direct-debits" },
     onMutate: async (list) => {
       await qc.cancelQueries({ queryKey: ["direct-debits"] });
       qc.setQueryData(["direct-debits"], list);
     },
     meta: { error: "Couldn't save direct debits" },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["direct-debits"] }),
+    // Refetch only after the last queued save, like the parity settings: a
+    // refetch between saves would undo the later change on screen.
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ["direct-debits"] }) <= 1) return qc.invalidateQueries({ queryKey: ["direct-debits"] });
+    },
   });
 }

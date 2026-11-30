@@ -91,7 +91,7 @@ export default function CategoryBreakdownTable({
 
 /** Remaining as a soft pill: green left, red over, grey when spot on. */
 function RemainingPill({ amount, strong = false }: { amount: number; strong?: boolean }) {
-  const n = Math.round(amount);
+  const n = Math.round(amount) || 0; // never −0
   const tone =
     n < 0
       ? `bg-[#e0786f]/10 ${STATUS.over}`

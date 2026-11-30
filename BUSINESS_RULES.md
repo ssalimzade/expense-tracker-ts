@@ -215,11 +215,15 @@ Under an account that must hold money, its **minimum** and why:
 debit share their tick with the Rent tab (salary's month): tick either place
 and both show it; one matched to a bank payment ticks itself. Steps: salary, rent, pots, home
 contribution, savings, investments (each shown when the Savings tab plans
-it), and **Flex from Monzo** — next month's Repayments-tab total, ticked once
-it's paid. Underneath: **should be in your accounts on the 1st** = next
-month's budget − the Flex in it + bills paid by direct debit (not in the
-budget, and still to leave). The 1st's total should equal it; a warning says
-by how much it's over or under.
+it), and **Flex from Monzo** — everything Flex takes on the 1st (the
+Repayments tab's Upcoming Repayments figure for that date, uncategorised
+purchases included), ticked once it's paid. Underneath: **should be in your
+accounts on the 1st** = next month's budget − **Flex in the budget** (the
+budget-category part only) + bills paid by direct debit (not in the budget, and
+still to leave). The 1st's total should equal it; a warning says by how much
+it's over or under. With no budget set for that month yet, the check isn't
+shown, only a note to plan it. A page for a month still to come counts only
+the planned month's direct debits: the page month's will have gone by its end.
 
 Stored in `app_config.parity_settings`: ticks per salary month in `payday`;
 the page list in `paydayMonths`; and per salary month in `paydayEdits`, the

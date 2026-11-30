@@ -37,6 +37,9 @@ export function useSaveBalance(month: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (values: BalanceValues) => saveBalance(month, values),
+    // One at a time: the server rewrites the whole balances blob, so two in
+    // flight could land out of order and lose the later edit.
+    scope: { id: "balance" },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["balance", month] }),
   });
 }

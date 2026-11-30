@@ -373,11 +373,17 @@ function PaydayMonth({
   // back to the bank's.
   const commitBalance = (k: AccountKey, n: number) => {
     if (pcap) {
-      // Captured here: a change goes into this page's frozen copy only.
-      setCapture({ ...pcap, balances: { ...pcap.balances, [k]: n } });
+      // Captured here: a change goes into this page's frozen copy only; a
+      // cleared bank card takes the figure it would show uncaptured.
+      const v = n === 0 && isAutoSource(k) ? liveShown(k) : n;
+      setCapture({ ...pcap, balances: { ...pcap.balances, [k]: Math.round(v * 100) / 100 } });
     } else if (shared) {
       const next = { ...values, [k]: n } as BalanceValues;
       if (isAutoSource(k)) (next as unknown as Record<string, unknown>)[`${k}_manual`] = n !== 0;
+      // Captured on the Budget tab, the saved figure is what shows: a cleared
+      // card gets the bank's in, not £0.
+      const b = bank(k);
+      if (budgetCaptured && n === 0 && b != null) (next as unknown as Record<string, unknown>)[k] = b;
       setDraft(next);
       // Back to the saved row once the save (and its refetch) is done — or failed.
       saveBalance.mutate(next, { onSettled: () => setDraft(null) });
@@ -683,6 +689,16 @@ function PaydayMonth({
             const ok = diff === 0;
             const row = "flex items-baseline justify-between gap-3";
             const op = "inline-block w-4 text-gray-400";
+            // No budget for the month yet: there's nothing to check against.
+            if (n.budget < 0.5)
+              return (
+                <div className="m-3 mt-auto rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 dark:bg-gray-800/40 dark:ring-gray-800">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">On {onLabel}</p>
+                  <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                    {targetName}'s budget isn't set yet. Plan it on the Planner tab and the check appears here.
+                  </p>
+                </div>
+              );
             return (
               <div className="m-3 mt-auto rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 dark:bg-gray-800/40 dark:ring-gray-800">
                 <p className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
@@ -700,7 +716,7 @@ function PaydayMonth({
                   {n.flex > 0.5 && (
                     <p className={row}>
                       <span>
-                        <span className={op}>−</span>Flex from Monzo
+                        <span className={op}>−</span>Flex in the budget
                       </span>
                       <span>{gbp0(n.flex)}</span>
                     </p>
