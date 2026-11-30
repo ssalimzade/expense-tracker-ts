@@ -74,10 +74,12 @@ export function QueryState({
 
 /**
  * Each tab's own accent for its action buttons, taken from its hero: Budget's
- * indigo; tabs without a hero (Transactions) use the app's primary button.
+ * indigo, Projections' teal; tabs without a hero (Transactions) use the app's primary button.
  */
 export const ACTION_TONE = {
   budget: "bg-gradient-to-br from-[#6366f1] to-[#4f46e5] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-[#4f46e5]/25 ring-1 ring-white/10 transition hover:-translate-y-px hover:shadow-lg hover:shadow-[#4f46e5]/35",
+  projections:
+    "bg-gradient-to-br from-[#4d7c8a] to-[#3b6070] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-[#3b6070]/30 ring-1 ring-white/10 transition hover:-translate-y-px hover:shadow-lg hover:shadow-[#3b6070]/40",
   neutral:
     "bg-gray-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-black/10 transition hover:-translate-y-px hover:bg-gray-800 hover:shadow-lg dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100",
 } as const;

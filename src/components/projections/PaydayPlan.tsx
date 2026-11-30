@@ -13,7 +13,7 @@ import { useRemuneration } from "../../hooks/useRemuneration";
 import { useRepayments } from "../../hooks/useRepayments";
 import { budgetTotal } from "../../hooks/useParityCheck";
 import type { PaydayCheck, PaydayEdits, ParitySettings } from "../../api/plan";
-import { ACCOUNT_KEYS, isAutoSource, type AccountKey } from "../../lib/balances";
+import { ACCOUNT_KEYS, effectiveBalance, isAutoSource, type AccountKey } from "../../lib/balances";
 import { dayMonth, monthName } from "../../lib/parity";
 import { paydayPlan, type PaydayStep } from "../../lib/payday";
 import { flexSchedule } from "../../lib/repayments";
@@ -22,7 +22,7 @@ import { totalSpend } from "../../lib/spend";
 import { addMonths } from "../../lib/savingsGoal";
 import { gbp, gbp0, londonToday } from "../../lib/format";
 import { MAIN_CATEGORIES } from "../../types/categories";
-import { QueryState } from "../common";
+import { ACTION_TONE, QueryState } from "../common";
 import MoneyInput from "../MoneyInput";
 import { evaluate, isSum, pretty } from "../../lib/formula";
 import DebitsEditor from "./DebitsEditor";
@@ -474,6 +474,15 @@ function PaydayMonth({
       return { ...s, paydayEdits: all };
     });
 
+  /** Same as the Budget tab's button: every card as it stands now, with the time. */
+  const captureBalances = () => {
+    const unfrozen = { ...values, captured_at: null };
+    const next: BalanceValues = { ...values, captured_at: new Date().toISOString() };
+    for (const k of ACCOUNT_KEYS) next[k] = Math.round(effectiveBalance(k, unfrozen, live, true) * 100) / 100;
+    setDraft(next);
+    saveBalance.mutate(next, { onSettled: () => setDraft(null) });
+  };
+
   const name = monthName(month);
   const targetName = monthName(target);
   const steps = plan.steps;
@@ -507,11 +516,35 @@ function PaydayMonth({
       <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
           {/* Every account: how the month ended, and what it should hold on the 1st. */}
           <section className={`${SURFACE} flex flex-col overflow-hidden`}>
-            <div className="px-4 pt-4 sm:px-6">
-              <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">Accounts</p>
-              <p className="text-[11px] leading-snug text-gray-400">
-                {endLabel}: {balancesNote}. {onLabel}: what you want in each once {targetName}'s payday is done.
-              </p>
+            <div className="flex items-start justify-between gap-3 px-4 pt-4 sm:px-6">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">Accounts</p>
+                <p className="text-[11px] leading-snug text-gray-400">
+                  {endLabel}: {balancesNote}. {onLabel}: what you want in each once {targetName}'s payday is done.
+                </p>
+              </div>
+              {/* The Budget tab's Capture balances, here too: one press freezes the
+                  month's balances and, with them, the check on the right. */}
+              {captured ? (
+                <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#8fae73]/10 px-2.5 py-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
+                  ✓ Captured {new Date(values.captured_at!).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}
+                </span>
+              ) : (
+                month === current && (
+                  <button
+                    type="button"
+                    onClick={captureBalances}
+                    disabled={saveBalance.isPending}
+                    title="Save every balance as it is now, so the bank's later figures never change this month"
+                    className={`flex shrink-0 items-center gap-1.5 rounded-full active:translate-y-0 disabled:opacity-50 ${ACTION_TONE.projections}`}
+                  >
+                    <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
+                      <path fillRule="evenodd" d="M1 8a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.66-.89l.82-1.22A2 2 0 0 1 8.07 3h3.86a2 2 0 0 1 1.66.89l.82 1.22a2 2 0 0 0 1.66.89H17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8Zm9 7a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" clipRule="evenodd" />
+                    </svg>
+                    Capture balances
+                  </button>
+                )
+              )}
             </div>
             <div className={`${ROW} border-b border-gray-100 pb-1.5 pt-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:border-gray-800`}>
               <span>Account</span>
