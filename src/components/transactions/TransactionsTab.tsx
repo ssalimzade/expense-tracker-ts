@@ -4,7 +4,7 @@ import { MAIN_CATEGORIES, RENT_UTILITY_CATEGORY } from "../../types/categories";
 import type { Source, Transaction } from "../../types/transaction";
 import { gbp, shortDate, formatMonthLabel } from "../../lib/format";
 import { downloadCsv } from "../../lib/csv";
-import { Card, QueryState } from "../common";
+import { Card, QueryState, ExportCsvButton } from "../common";
 import TransactionTable, { SourceBadge } from "./TransactionTable";
 import Select, { type SelectOption } from "../Select";
 
@@ -205,15 +205,7 @@ export default function TransactionsTab({ month, hidden, onHide, onRestoreRow, o
               </span>
             </div>
           )}
-          <button
-            onClick={exportCsv}
-            className="hidden items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 ring-1 ring-gray-200 hover:bg-gray-50 sm:flex dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-gray-800"
-          >
-            <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5">
-              <path d="M8 1a.75.75 0 0 1 .75.75v6.69l1.97-1.97a.75.75 0 1 1 1.06 1.06L8.53 10.78a.75.75 0 0 1-1.06 0L4.22 7.53a.75.75 0 0 1 1.06-1.06L7.25 8.44V1.75A.75.75 0 0 1 8 1ZM1.5 13.25a.75.75 0 0 1 .75-.75h11.5a.75.75 0 0 1 0 1.5H2.25a.75.75 0 0 1-.75-.75Z" />
-            </svg>
-            Export CSV
-          </button>
+          <ExportCsvButton onClick={exportCsv} />
         </div>
       </div>
 
