@@ -28,8 +28,10 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
   }
 
   return (
-    <Card className="p-0 overflow-hidden max-md:!p-0">
-      <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-800 sm:px-6 sm:py-4">
+    // Title and Export above the card, like Balances and Capture above theirs,
+    // so the section actions line up down the page.
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Budget Breakdown</h2>
         <div className="flex items-center gap-3">
           {saving && (
@@ -41,6 +43,7 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
           <ExportCsvButton onClick={exportCsv} tone="budget" />
         </div>
       </div>
+    <Card className="p-0 overflow-hidden max-md:!p-0">
       <CategoryBreakdownTable
         rows={MAIN_CATEGORIES.map((cat) => ({ category: cat, budget: draft[cat] ?? 0, spent: spentByCategory[cat] ?? 0 }))}
         renderBudget={(row) => (
@@ -91,5 +94,6 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
         })}
       </ul>
     </Card>
+    </section>
   );
 }

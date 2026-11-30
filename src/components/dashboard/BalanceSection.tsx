@@ -528,9 +528,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
 
   return (
     <div className="space-y-2">
-      {/* Right inset matches the Budget Breakdown header's (its padding plus the
-          card's), so Capture lines up with Export CSV below at every width. */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pr-4 sm:pr-6 md:pr-11">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Balances</p>
         {captured ? (
           <span className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
