@@ -619,41 +619,68 @@ function PaydayMonth({
               />
             ))}
           </ul>
-          <div className="border-t border-dashed border-gray-200 px-4 py-3 text-sm tabular-nums dark:border-gray-700 sm:px-6">
-            <p className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
-              <span>{targetName} budget</span>
-              <span>{gbp0(alloc.needed.budget)}</span>
-            </p>
-            {alloc.needed.flex > 0.5 && (
-              <p className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
-                <span>Less Flex from Monzo</span>
-                <span>−{gbp0(alloc.needed.flex)}</span>
-              </p>
-            )}
-            {alloc.needed.bills > 0.5 && (
-              <p className="flex justify-between gap-3 text-gray-600 dark:text-gray-300" title={alloc.needed.billsWhy}>
-                <span className="underline decoration-dotted decoration-gray-400 underline-offset-4">Plus bills by direct debit</span>
-                <span>+{gbp0(alloc.needed.bills)}</span>
-              </p>
-            )}
-            <p className="mt-1 flex justify-between gap-3 border-t border-gray-100 pt-1 font-semibold text-gray-800 dark:border-gray-800 dark:text-gray-100">
-              <span>Should be in your accounts on {onLabel}</span>
-              <span>{signed(alloc.needed.total)}</span>
-            </p>
-            <p className="flex justify-between gap-3 text-gray-600 dark:text-gray-300">
-              <span>Your {onLabel} total</span>
-              <span>{signed(planTotal)}</span>
-            </p>
-            {(() => {
-              const diff = Math.round(planTotal - alloc.needed.total);
-              if (diff === 0) return <p className="mt-2 text-xs font-semibold text-[#5d7a45] dark:text-[#a9c48f]">✓ They match</p>;
-              return (
-                <p className="mt-2 rounded-xl bg-[#d9a86a]/10 px-3 py-2 text-xs font-semibold text-[#8a5a1c] dark:text-[#e8c38f]">
-                  ⚠ Your {onLabel} total is {gbp0(Math.abs(diff))} {diff > 0 ? "more" : "less"} than it should be.
+          {/* What the accounts should hold on the 1st, against what you've planned. */}
+          {(() => {
+            const n = alloc.needed;
+            const diff = Math.round(planTotal - n.total);
+            const ok = diff === 0;
+            const row = "flex items-baseline justify-between gap-3";
+            const op = "inline-block w-4 text-gray-400";
+            return (
+              <div className="m-3 rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 dark:bg-gray-800/40 dark:ring-gray-800">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">On {onLabel}</p>
+                <div className="mt-2 space-y-1 text-sm tabular-nums text-gray-600 dark:text-gray-300">
+                  <p className={row}>
+                    <span>
+                      <span className={op} />
+                      {targetName} budget
+                    </span>
+                    <span>{gbp0(n.budget)}</span>
+                  </p>
+                  {n.flex > 0.5 && (
+                    <p className={row}>
+                      <span>
+                        <span className={op}>−</span>Flex from Monzo
+                      </span>
+                      <span>{gbp0(n.flex)}</span>
+                    </p>
+                  )}
+                  {n.bills > 0.5 && (
+                    <p className={row} title={n.billsWhy}>
+                      <span>
+                        <span className={op}>+</span>
+                        <span className="underline decoration-dotted decoration-gray-400 underline-offset-4">Bills by direct debit</span>
+                      </span>
+                      <span>{gbp0(n.bills)}</span>
+                    </p>
+                  )}
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Should be</p>
+                    <p className="text-lg font-extrabold tabular-nums text-gray-900 dark:text-white">{signed(n.total)}</p>
+                  </div>
+                  <div
+                    className={`rounded-xl px-3 py-2 ring-1 ${
+                      ok ? "bg-[#8fae73]/10 ring-[#8fae73]/40" : "bg-[#d9a86a]/10 ring-[#d9a86a]/40"
+                    }`}
+                  >
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Your total</p>
+                    <p className={`text-lg font-extrabold tabular-nums ${ok ? "text-[#5d7a45] dark:text-[#a9c48f]" : "text-[#8a5a1c] dark:text-[#e8c38f]"}`}>
+                      {signed(planTotal)}
+                    </p>
+                  </div>
+                </div>
+                <p
+                  className={`mt-2 rounded-xl px-3 py-1.5 text-center text-xs font-semibold ${
+                    ok ? "bg-[#8fae73]/15 text-[#5d7a45] dark:text-[#a9c48f]" : "bg-[#d9a86a]/15 text-[#8a5a1c] dark:text-[#e8c38f]"
+                  }`}
+                >
+                  {ok ? "✓ They match" : `⚠ ${gbp0(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than it should be`}
                 </p>
-              );
-            })()}
-          </div>
+              </div>
+            );
+          })()}
         </section>
       </div>
 
