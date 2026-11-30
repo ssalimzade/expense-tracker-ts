@@ -48,6 +48,94 @@ function Chevron({ open, className = "" }: { open: boolean; className?: string }
   );
 }
 
+/**
+ * What each answer means and what it does to the numbers — shown in the
+ * "What do these mean?" box and as each button's tooltip.
+ */
+const HELP = {
+  in: [
+    {
+      chip: "Refund",
+      what: "Money back for something you paid for — a return, or a friend paying you back for dinner.",
+      effect: "Pick the category it belongs to. That category's spending goes down by this amount, so Remaining goes up and the gap closes.",
+    },
+    {
+      chip: "Extra money",
+      what: "Money that isn't a refund or your salary — a switching bonus, a gift, money taken back out of a pot.",
+      effect: "Your budget stays as it is; the check counts it as explained. It's spare, so it's worth moving to savings.",
+    },
+    {
+      chip: "My own account",
+      what: "You moved it in from another of your accounts on the Budget tab, such as Marcus.",
+      effect: "Nothing changed overall, so it's left out of every sum. If it came from Marcus, lower the Marcus card to match.",
+    },
+  ],
+  out: [
+    {
+      chip: "Spending",
+      what: "Something you bought that never got a category.",
+      effect: "Pick the category. It's added to that category's spending, so Remaining goes down and the gap closes.",
+    },
+    {
+      chip: "Saved / pot",
+      what: "Money you put aside on purpose — savings, investments, a Monzo pot, your home contribution.",
+      effect: "Your budget stays as it is; the check counts it as explained.",
+    },
+    {
+      chip: "My own account",
+      what: "You moved it to another of your accounts on the Budget tab, such as Marcus.",
+      effect: "Nothing changed overall, so it's left out of every sum. If it went to Marcus, raise the Marcus card to match.",
+    },
+  ],
+} as const;
+
+const tip = (side: "in" | "out", i: number) => `${HELP[side][i].what} ${HELP[side][i].effect}`;
+
+/** The legend for the three answers, only for the directions on screen. */
+function SortHelp({ hasIn, hasOut, id }: { hasIn: boolean; hasOut: boolean; id: string }) {
+  const block = (title: string, items: (typeof HELP)["in" | "out"]) => (
+    <div>
+      <p className="text-[11px] font-semibold text-gray-700 dark:text-gray-200">{title}</p>
+      <dl className="mt-1 space-y-1.5">
+        {items.map((h) => (
+          <div key={h.chip} className="text-[11px] leading-snug">
+            <dt className="inline text-[11px] font-semibold text-gray-800 dark:text-gray-100">{h.chip} — </dt>
+            <dd className="inline text-gray-600 dark:text-gray-300">
+              {h.what} <span className="text-gray-500 dark:text-gray-400">{h.effect}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+  return (
+    <div id={id} className="mt-2 space-y-3 rounded-xl bg-gray-50 px-3 py-2.5 dark:bg-gray-800/60">
+      {hasIn && block("Money in (+)", HELP.in)}
+      {hasOut && block("Money out (−)", HELP.out)}
+      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+        Changed your mind? Labels can be undone under Already explained; a category can be changed in Transactions.
+      </p>
+    </div>
+  );
+}
+
+const HELP_KEY = "parity-sort-help";
+/** Open until it's been closed once; remembered per browser, never required. */
+const readHelpOpen = () => {
+  try {
+    return localStorage.getItem(HELP_KEY) !== "closed";
+  } catch {
+    return true;
+  }
+};
+const writeHelpOpen = (open: boolean) => {
+  try {
+    localStorage.setItem(HELP_KEY, open ? "open" : "closed");
+  } catch {
+    /* private mode — just don't remember */
+  }
+};
+
 const chip =
   "rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 dark:ring-gray-700 dark:text-gray-300 dark:hover:bg-gray-800";
 
@@ -65,6 +153,7 @@ function SortItem({
 }) {
   const [picking, setPicking] = useState(false);
   const isIn = row.amount > 0;
+  const side = isIn ? "in" : "out";
   return (
     <li className="py-2.5">
       <div className="flex items-baseline gap-3">
@@ -94,17 +183,22 @@ function SortItem({
             <button type="button" className="px-1 text-[11px] text-gray-400" onClick={() => setPicking(false)}>
               Cancel
             </button>
+            <p className="basis-full text-[11px] leading-snug text-gray-500 dark:text-gray-400">
+              {isIn
+                ? `Pick what it was a refund for — that category's spending drops by ${gbp0(row.amount)}.`
+                : `Pick what it was spent on — that category's spending goes up by ${gbp0(-row.amount)}.`}
+            </p>
           </>
         ) : (
           <>
-            <button type="button" disabled={disabled} className={chip} onClick={() => setPicking(true)}>
-              {isIn ? "Refund" : "Spending"}
+            <button type="button" disabled={disabled} className={chip} title={tip(side, 0)} onClick={() => setPicking(true)}>
+              {HELP[side][0].chip}
             </button>
-            <button type="button" disabled={disabled} className={chip} onClick={() => onLabel(row.flagId, isIn ? "extra" : "saved")}>
-              {isIn ? "Extra money" : "Saved / pot"}
+            <button type="button" disabled={disabled} className={chip} title={tip(side, 1)} onClick={() => onLabel(row.flagId, isIn ? "extra" : "saved")}>
+              {HELP[side][1].chip}
             </button>
-            <button type="button" disabled={disabled} className={chip} onClick={() => onLabel(row.flagId, "own")}>
-              My own account
+            <button type="button" disabled={disabled} className={chip} title={tip(side, 2)} onClick={() => onLabel(row.flagId, "own")}>
+              {HELP[side][2].chip}
             </button>
           </>
         )}
@@ -167,7 +261,7 @@ function GroupRow({
 
 interface Props {
   result: ParityResult;
-  /** Balances not to trust, e.g. "Nationwide from 26 Nov" (`balanceWarnings`). */
+  /** Balances not to trust, e.g. "Lloyds from 26 Nov" (`balanceWarnings`). */
   stale: string[];
   onLabel: (flagId: string, label: ParityLabel | null) => void;
   onCategorise: (row: SortRow, subcategory: string) => void;
@@ -184,7 +278,9 @@ export default function ParityPanel({ result, stale, onLabel, onCategorise, canE
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [showOwn, setShowOwn] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(readHelpOpen);
   const panelId = useId();
+  const helpId = useId();
   const { level, difference, unexplained, groups, toSort, own, untraced } = result;
   const tone = TONE[level];
   const even = Math.abs(difference) < PARITY_TOLERANCE;
@@ -222,10 +318,30 @@ export default function ParityPanel({ result, stale, onLabel, onCategorise, canE
         <div id={panelId} className="border-t border-gray-100 px-3 pb-4 dark:border-gray-800 sm:px-5">
           {toSort.length > 0 && (
             <section className="pt-3">
-              <h3 className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">To sort</h3>
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">To sort</h3>
+                <button
+                  type="button"
+                  aria-expanded={helpOpen}
+                  aria-controls={helpOpen ? helpId : undefined}
+                  onClick={() => {
+                    setHelpOpen((v) => !v);
+                    writeHelpOpen(!helpOpen);
+                  }}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-gray-500 underline dark:text-gray-400"
+                >
+                  <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
+                    <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3a.9.9 0 1 1 0 1.8A.9.9 0 0 1 8 4Zm1.1 7.5H6.9a.6.6 0 0 1 0-1.2h.5V8H7a.6.6 0 0 1 0-1.2h1.1c.33 0 .6.27.6.6v2.9h.4a.6.6 0 0 1 0 1.2Z" />
+                  </svg>
+                  {helpOpen ? "Hide help" : "What do these mean?"}
+                </button>
+              </div>
               <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                 Money in or out your budget doesn't know about. Say what each one is and the gap closes.
               </p>
+              {helpOpen && (
+                <SortHelp id={helpId} hasIn={toSort.some((r) => r.amount > 0)} hasOut={toSort.some((r) => r.amount < 0)} />
+              )}
               <ul className="divide-y divide-gray-100 dark:divide-gray-800">
                 {rows.map((r) => (
                   <SortItem key={r.flagId} row={r} onLabel={onLabel} onCategorise={onCategorise} disabled={!canEdit} />
