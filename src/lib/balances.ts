@@ -1,4 +1,5 @@
 import type { AccountBalances, BalanceValues } from "../api/balance";
+import { londonToday, shiftDay } from "./format";
 
 /** Cards whose default value is the live account balance (updated by the ingest job). */
 export const AUTO_SOURCES = ["monzo", "chase", "santander", "lloyds", "amex"] as const;
@@ -50,7 +51,8 @@ const pounds = (n: number) => `${n < 0 ? "−" : ""}£${Math.round(Math.abs(n)).
  * one quietly skews Total Balance and everything built on it.
  */
 export function balanceWarnings(values: BalanceValues, live: AccountBalances, now = new Date()): string[] {
-  const cutoff = new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+  // `as_of` days are London days, so the cutoff is too.
+  const cutoff = shiftDay(londonToday(now), -2);
   const out: string[] = [];
   for (const k of AUTO_SOURCES) {
     const label = ACCOUNT_LABEL[k];

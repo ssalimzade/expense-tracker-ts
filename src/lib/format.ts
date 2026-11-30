@@ -72,3 +72,14 @@ export const formatMonthLabelShort = (m: string): string => {
   const d = new Date(parseInt(year), parseInt(month) - 1, 1);
   return `${d.toLocaleString("en-GB", { month: "short" })} ${year.slice(2)}`;
 };
+
+/** Today in London as "YYYY-MM-DD" — the app's day, whatever zone the browser is in. */
+export const londonToday = (now = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+
+/** "YYYY-MM-DD" shifted by whole days (calendar arithmetic, no zone involved). */
+export const shiftDay = (iso: string, days: number) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};

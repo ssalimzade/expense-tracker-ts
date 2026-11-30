@@ -51,12 +51,16 @@ export function useOpeningBalances(month: string | null) {
   const prevBalance = useBalance(month ? addMonths(month, -1) : "");
   if (!month) return undefined;
   if (history.isLoading || prevBalance.isLoading) return undefined;
+  // Without last month's Marcus the figure would be short by all of it.
+  if (!prevBalance.data) return null;
   const balances = history.data?.balances ?? {};
-  // Every live account must be there, or the figure would be quietly short.
-  const missing = AUTO_SOURCES.filter((k) => typeof balances[k] !== "number");
+  const days = history.data?.days ?? {};
+  // Every live account must be there, for that very day — the server falls
+  // back up to five days, and an older figure would skew the opening quietly.
+  const missing = AUTO_SOURCES.filter((k) => typeof balances[k] !== "number" || days[k] !== day);
   if (!history.data || missing.length) return null;
   const live = AUTO_SOURCES.reduce((s, k) => s + (balances[k] ?? 0), 0);
-  return { accounts: live + (prevBalance.data?.savings ?? 0), day: day! };
+  return { accounts: live + (prevBalance.data.savings ?? 0), day: day! };
 }
 
 /** The Repayments-tab Flex schedule for `month`. undefined while loading. */

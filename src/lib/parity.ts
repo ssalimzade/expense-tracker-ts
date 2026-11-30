@@ -1,3 +1,4 @@
+import type { ParityLabel } from "../api/plan";
 import type { RentData } from "../types/rent";
 import type { Transaction } from "../types/transaction";
 import { RENT_UTILITY_CATEGORY } from "../types/categories";
@@ -126,8 +127,8 @@ function labels(data: RentData): Record<string, string> {
 
 // ── Groups ───────────────────────────────────────────────────────────────────
 
-/** How a transaction was sorted on the check (mirrors `lib/accountsPlan.ts`). */
-export type ParityLabel = "extra" | "saved" | "own";
+/** How a transaction was sorted on the check — one definition, in `api/plan`. */
+export type { ParityLabel };
 
 export interface ParityRow {
   label: string;

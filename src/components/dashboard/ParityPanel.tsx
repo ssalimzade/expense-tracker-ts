@@ -378,7 +378,7 @@ export default function ParityPanel({ result, stale, onLabel, onCategorise, canE
           {(own.length > 0 || result.transferPairs > 0) && (
             <div className="mt-3 text-[11px] text-gray-400">
               {result.transferPairs > 0 &&
-                `${result.transferPairs} move${result.transferPairs === 1 ? "" : "s"} between your own accounts left out — they cancel out. `}
+                `${result.transferPairs} pair${result.transferPairs === 1 ? "" : "s"} that cancel each other out left out (moves between your accounts or pots, reversed charges). `}
               {own.length > 0 && (
                 <button type="button" className="underline" onClick={() => setShowOwn((v) => !v)}>
                   {showOwn ? "Hide" : "Show"} {own.length} marked as your own account

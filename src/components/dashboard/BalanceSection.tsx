@@ -472,7 +472,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
           labels: paritySettings.data?.labels ?? EMPTY_LABELS,
         })
       : undefined;
-  const label = (flagId: string, l: ParityLabel | null) =>
+  const sortAs = (flagId: string, l: ParityLabel | null) =>
     updateParity.mutate((s) => {
       const { [flagId]: _drop, ...rest } = s.labels;
       void _drop;
@@ -579,7 +579,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
         <ParityPanel
           result={parityResult}
           stale={stale}
-          onLabel={label}
+          onLabel={sortAs}
           onCategorise={categorise}
           canEdit={paritySettings.isSuccess}
         />

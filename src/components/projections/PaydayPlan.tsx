@@ -16,7 +16,7 @@ import { flexSchedule } from "../../lib/repayments";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { totalSpend } from "../../lib/spend";
 import { addMonths } from "../../lib/savingsGoal";
-import { gbp0, toMonthKey } from "../../lib/format";
+import { gbp0, londonToday } from "../../lib/format";
 import { MAIN_CATEGORIES } from "../../types/categories";
 import { QueryState } from "../common";
 import DebitsEditor from "./DebitsEditor";
@@ -81,7 +81,9 @@ function StepRow({ step, onToggle, disabled }: { step: PaydayStep; onToggle: () 
  * spare once rent, bills, AMEX, the Savings-tab plan and the budget are covered.
  */
 export default function PaydayPlan() {
-  const month = toMonthKey(new Date());
+  // One London date for everything, so the month and the day never disagree.
+  const today = londonToday();
+  const month = today.slice(0, 7);
   const next = addMonths(month, 1);
   const tx = useTransactions(month);
   const budget = useBudget(month);
@@ -122,7 +124,7 @@ export default function PaydayPlan() {
 
   const plan = paydayPlan({
     month,
-    today: new Date().toISOString().slice(0, 10),
+    today,
     transactions,
     rent: rent.data!,
     debits: debits.data!,
@@ -162,7 +164,7 @@ export default function PaydayPlan() {
     budgets,
     transactions,
     month,
-    today: new Date().getDate(),
+    today: Number(today.slice(8, 10)),
     salaryLanded: plan.target !== month,
     balances,
   };
