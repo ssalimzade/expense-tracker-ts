@@ -1,17 +1,17 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-// Dev server proxies API calls to the FastAPI backend on :8000 so the
-// frontend can call `/api/...` without CORS issues during development.
+
+// Dev server proxies API calls to the Worker (`npx wrangler dev --port 8787
+// --local=false`, real Neon DB) so `npm run dev` hot-reloads the UI live.
 export default defineConfig({
-    plugins: [react()],
-    server: {
-        port: 5173,
-        proxy: {
-            "/api": {
-                target: "http://localhost:8000",
-                changeOrigin: true,
-                rewrite: function (path) { return path.replace(/^\/api/, ""); },
-            },
-        },
+  plugins: [react()],
+  server: {
+    port: 5173,
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:8787",
+        changeOrigin: true,
+      },
     },
+  },
 });
