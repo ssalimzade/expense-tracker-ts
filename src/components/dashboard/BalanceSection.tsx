@@ -352,7 +352,7 @@ function ParityCheck({ gap }: { gap: number }) {
     : { box: "from-[#d9a86a]/15 to-[#d9a86a]/5 ring-[#d9a86a]/40", dot: "bg-[#d9a86a]", text: "text-[#8a5a1c] dark:text-[#e8c38f]" };
   // Message and amount sit together in the middle — never flung to opposite edges.
   return (
-    <div className={`mx-auto flex w-fit max-w-full items-center gap-2 rounded-full bg-gradient-to-r py-1 pl-1 pr-3 ring-1 ${tone.box}`}>
+    <div className={`flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r px-3 py-1 ring-1 ${tone.box}`}>
       <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${tone.dot}`} aria-hidden>
         {ok ? "✓" : "!"}
       </span>
@@ -532,9 +532,9 @@ export default function BalanceSection({ month, figures }: { month: string; figu
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Balances</p>
         {captured ? (
           <span className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
-            <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
-              <path d="M5 1.75A.75.75 0 0 1 5.75 1h4.5a.75.75 0 0 1 0 1.5H10v3.19l2.28 2.28a.75.75 0 0 1-.53 1.28H8.75v4.5a.75.75 0 0 1-1.5 0v-4.5H4.25a.75.75 0 0 1-.53-1.28L6 5.69V2.5h-.25A.75.75 0 0 1 5 1.75Z" />
-            </svg>
+            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#8fae73] text-[10px] font-bold text-white" aria-hidden>
+              ✓
+            </span>
             Captured {capturedLabel}
             {isCurrentMonth && (
               <button
@@ -562,10 +562,10 @@ export default function BalanceSection({ month, figures }: { month: string; figu
               onClick={capture}
               disabled={save.isPending || draftMonth !== month || !accountsQuery.data}
               title="Save every balance as it is now, so the bank's later figures never change this month"
-              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-3 py-1 text-xs font-semibold text-white hover:bg-gray-700 disabled:opacity-50 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+              className="group flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-500 to-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 ring-1 ring-white/10 transition hover:-translate-y-px hover:shadow-lg hover:shadow-indigo-500/30 active:translate-y-0 disabled:opacity-50 disabled:hover:translate-y-0"
             >
-              <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
-                <path d="M5 1.75A.75.75 0 0 1 5.75 1h4.5a.75.75 0 0 1 0 1.5H10v3.19l2.28 2.28a.75.75 0 0 1-.53 1.28H8.75v4.5a.75.75 0 0 1-1.5 0v-4.5H4.25a.75.75 0 0 1-.53-1.28L6 5.69V2.5h-.25A.75.75 0 0 1 5 1.75Z" />
+              <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
+                <path fillRule="evenodd" d="M1 8a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.66-.89l.82-1.22A2 2 0 0 1 8.07 3h3.86a2 2 0 0 1 1.66.89l.82 1.22a2 2 0 0 0 1.66.89H17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8Zm9 7a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" clipRule="evenodd" />
               </svg>
               Capture balances
             </button>
