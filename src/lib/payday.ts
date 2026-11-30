@@ -4,7 +4,7 @@ import type { RentData } from "../types/rent";
 import type { Transaction } from "../types/transaction";
 import { MAIN_CATEGORIES } from "../types/categories";
 import { accountNeeds, type DueDebit } from "./directDebits";
-import { leftToPay, monthName, salaryCredits, dayMonth } from "./parity";
+import { monthName, salaryCredits, dayMonth } from "./parity";
 import { rentCell, rentIsPaid, rentItemStarted, rentShare } from "./rent";
 import { addMonths } from "./savingsGoal";
 import { ACCOUNT_KEYS, ACCOUNT_LABEL } from "./balances";
@@ -15,8 +15,7 @@ import { gbp0 } from "./format";
  * of a month the next one is planned. Salary lands in Monzo before the month
  * ends, then rent goes, home contribution and any savings or investments go
  * out, and the rest is spread across the accounts for the 1st: the bill
- * accounts hold their direct debits, AMEX is cleared, Monzo keeps the month's
- * spending. Whatever is left over is spare, for savings or investments.
+ * accounts hold their direct debits, Monzo keeps the month's spending.
  */
 
 export type StepKind = "in" | "out" | "move";
@@ -48,24 +47,8 @@ export interface PaydayAllocation {
   /** The least it should hold on the 1st, and what for ("" when nothing). */
   minimum: number;
   why: string;
-  /** Its balance on the 1st: chosen, or the default (see `paydayPlan`). */
+  /** Its balance on the 1st, as typed in; 0 until then. */
   plan: number;
-  /** What it would be without a typed figure. */
-  auto: number;
-  chosen: boolean;
-  /** Monzo by default: takes whatever the other accounts don't. */
-  remainder: boolean;
-  /** plan − now, in whole pounds. */
-  change: number;
-}
-
-/** A move between your own accounts that gets them from now to the plan. */
-export interface PaydayMove {
-  id: string;
-  key: string;
-  title: string;
-  amount: number;
-  done: boolean;
 }
 
 export interface PaydayAllocationPlan {
@@ -76,9 +59,8 @@ export interface PaydayAllocationPlan {
   lines: PaydayLine[];
   available: number;
   accounts: PaydayAllocation[];
-  /** available − Σ plans: 0 unless Monzo was typed in too. */
+  /** available − Σ plans: what's not given to any account yet. */
   unallocated: number;
-  moves: PaydayMove[];
 }
 
 export interface PaydayPlan {
@@ -89,9 +71,6 @@ export interface PaydayPlan {
   steps: PaydayStep[];
   /** The 1st of the planned month: every account's balance, and the moves. */
   allocation: PaydayAllocationPlan;
-  /** How the spare figure is worked out, top to bottom. */
-  lines: PaydayLine[];
-  spare: number;
 }
 
 export interface PaydayInputs {
@@ -191,38 +170,13 @@ export function paydayPlan(inp: PaydayInputs): PaydayPlan {
     if (amount > 0) steps.push({ id, kind: "out", title, detail: "From the Savings tab", amount, done: tick(id), auto: false });
   }
 
-  // ── What's spare ───────────────────────────────────────────────────────────
-  const cash = sum(Object.values(inp.balances));
-  const lines: PaydayLine[] = [{ label: "In your accounts (Marcus in, AMEX owed out)", amount: cash }];
-  if (mode === "upcoming") lines.push({ label: "Salary to come", amount: salaryIn });
-
-  const owed = leftToPay(rent, month).total;
-  if (owed > 0.005) lines.push({ label: `${monthName(month)} bills still to go out`, amount: -owed });
-  // Next month's rent, pots and bills not paid yet — the steps above, in money.
-  const nextBills = rent.items
-    .filter((it) => rentItemStarted(it, target) && !rentIsPaid(rent, target, it.key))
-    .reduce((s, it) => s + shareOrFallback(rent, target, it.key, month), 0);
-  if (nextBills > 0.005) lines.push({ label: `${monthName(target)} rent, pots & bills to pay`, amount: -nextBills });
-  for (const [id, title, amount] of planned)
-    if (amount > 0 && !tick(id)) lines.push({ label: `${title} to move`, amount: -amount });
-
-  const left = Math.max(0, inp.remainingThisMonth);
-  if (left > 0.005) lines.push({ label: `Rest of ${monthName(month)}'s budget`, amount: -left });
-  lines.push({ label: `${monthName(target)} budget`, amount: -budgetTotal(inp.budgets.next) });
-  // Flex: the budget counts its categories' share of next month's schedule;
-  // anything outside them needs cash on top. The schedule is the Repayments
-  // tab's as it stands: an early paydown already shrank it, so nothing paid
-  // this month is credited against it again.
   const outside = Math.max(0, inp.flex.next.all - inp.flex.next.budget);
-  if (outside > 0.5) lines.push({ label: `${monthName(target)} Flex outside your budget`, amount: -outside });
 
   return {
     target,
     mode,
     steps,
     allocation: allocate(inp, { target, salaryToCome: landed ? 0 : salaryIn, steps, outside }),
-    lines,
-    spare: sum(lines.map((l) => l.amount)),
   };
 }
 
@@ -249,12 +203,10 @@ function debitsWhy(due: DueDebit[]) {
  * The 1st of the planned month. What there is to spread = every account now,
  * plus the salary if it isn't in, less what leaves your accounts on payday
  * (rent, pots, bills with no direct debit, the Savings-tab transfers) and the
- * rest of this month's budget. Each account then gets a balance:
- *   AMEX     — 0, paid off from Monzo;
- *   Monzo    — whatever the others don't take;
- *   the rest — what they hold now, raised to their minimum;
- * unless one was typed in. Direct debits don't leave by the 1st, so the bill
- * accounts must still hold them: that's their minimum.
+ * rest of this month's budget. Each account's balance for the 1st is typed in
+ * (£0 until then); its minimum says what it must hold and why: the bill
+ * accounts their direct debits (they don't leave by the 1st), Monzo the month's
+ * spending.
  */
 function allocate(
   inp: PaydayInputs,
@@ -262,7 +214,6 @@ function allocate(
 ): PaydayAllocationPlan {
   const { month } = inp;
   const { target } = ctx;
-  const ticks = inp.ticksFor(target);
   const now = (k: string) => inp.balances[k] ?? 0;
 
   const lines: PaydayLine[] = [{ label: `In your accounts (AMEX owed counted out)`, amount: sum(ACCOUNT_KEYS.map(now)) }];
@@ -319,44 +270,14 @@ function allocate(
     return due.length ? { minimum: held, why: debitsWhy(due) } : { minimum: 0, why: "" };
   };
 
-  const accounts: PaydayAllocation[] = ACCOUNT_KEYS.map((k) => {
-    const { minimum, why } = minimumOf(k);
-    const chosen = inp.targets?.[k];
-    const fallback = k === "amex" ? 0 : Math.max(now(k), minimum);
-    const plan = chosen ?? fallback;
-    return { key: k, label: ACCOUNT_LABEL[k], now: now(k), minimum, why, plan, auto: fallback, chosen: chosen != null, remainder: false, change: 0 };
-  });
-  const monzo = accounts.find((a) => a.key === "monzo")!;
-  monzo.auto = available - sum(accounts.filter((a) => a !== monzo).map((a) => a.plan));
-  if (!monzo.chosen) {
-    monzo.remainder = true;
-    monzo.plan = monzo.auto;
-  }
-  // Whole pounds, rounded the same way either side of zero, so a row's change
-  // and its move always agree.
-  for (const a of accounts) {
-    const c = a.plan - a.now;
-    a.change = Math.sign(c) * Math.round(Math.abs(c)) || 0;
-  }
-
-  const moves: PaydayMove[] = [];
-  for (const a of accounts) {
-    if (a.key === "monzo") continue;
-    const amount = Math.abs(a.change);
-    if (amount < 1) continue;
-    const id = a.key === "amex" ? "amex" : `move:${a.key}`;
-    const title =
-      a.key === "amex"
-        ? a.plan === 0 && a.change > 0
-          ? "Pay off AMEX from Monzo"
-          : a.change > 0
-            ? "Pay AMEX from Monzo"
-            : "Charge AMEX"
-        : a.change > 0
-          ? `Monzo → ${a.label}`
-          : `${a.label} → Monzo`;
-    moves.push({ id, key: a.key, title, amount, done: !!ticks[id] });
-  }
+  // Every account starts at £0 on the 1st: the plan is what you type in.
+  const accounts: PaydayAllocation[] = ACCOUNT_KEYS.map((k) => ({
+    key: k,
+    label: ACCOUNT_LABEL[k],
+    now: now(k),
+    ...minimumOf(k),
+    plan: inp.targets?.[k] ?? 0,
+  }));
 
   return {
     from: lastDayOf(month),
@@ -365,6 +286,5 @@ function allocate(
     available,
     accounts,
     unallocated: available - sum(accounts.map((a) => a.plan)),
-    moves,
   };
 }

@@ -173,7 +173,7 @@ What you do with each salary, in order:
 2. Pay rent (£1,900, ticks itself once the Rent tab links it).
 3. Fill the bill pots (Hot Water); tick them in the Rent tab.
 4. Spread the rest across the accounts for the 1st (see "The 1st" below): the
-   bill accounts hold their direct debits, Monzo the month's spending.
+   bill accounts hold at least their direct debits, Monzo the month's spending.
 5. Pay off AMEX from Monzo, at month end or the start of the month. Most
    spending goes on AMEX, but that stops in December 2026.
 6. Home contribution, savings and investments, as planned in the Savings tab.
@@ -199,39 +199,28 @@ as the Repayments tab lists them. Early paydowns already shrink that schedule,
 so nothing paid this month is credited against it again.
 
 **One table per page**: each account on one row, with its balance on the
-month's last day beside its planned balance on the 1st of the next, and the
-change between them. Both are editable. The Total row opens the breakdown of
-what leaves your accounts on payday.
+month's last day (how the month actually ended — the Budget tab's figures)
+beside the balance you want in it on the 1st of the next month, and both
+totals underneath.
 
-**The 1st** — what there is to spread = every account (AMEX owed counted out)
+**The 1st**: every account starts at £0; you type in what you want in each.
+Under an account that must hold money, its **minimum** and why:
+- **Bill accounts** (Santander, Lloyds, Chase): their direct debits due before
+  the next payday (the rest of this month's and all of next month's). Direct
+  debits haven't gone by the 1st, so the money must still be there.
+- **Monzo**: next month's budget (less budget categories paid by direct debit
+  from another account) + Flex outside the budget + its own direct debits.
+
+**Left to allocate** = what there is after payday − what you've put in the
+accounts for the 1st. After payday = every account (AMEX owed counted out)
 [+ the salary, if it hasn't landed] − what leaves your accounts on payday and
 isn't done yet (rent, pots, bills with no direct debit, home contribution,
-savings, investments) − the rest of this month's budget. Each account gets a
-balance for the 1st, which you can type over:
-- **AMEX**: 0 — paid off from Monzo.
-- **Bill accounts** (Santander, Lloyds, Chase): what they hold, raised to their
-  **minimum** = their direct debits due before the next payday (the rest of
-  this month's and all of next month's). Direct debits haven't gone by the 1st,
-  so the money must still be there.
-- **Marcus**: what it holds.
-- **Monzo**: the rest. Its minimum is next month's budget (less budget
-  categories paid by direct debit from another account) + Flex outside the
-  budget + its own direct debits. Typing Monzo in too shows whatever is left
-  unallocated, or over.
-
-The moves (Monzo → Santander, Pay off AMEX, Marcus → Monzo…) follow from the
-plan, each with a tick.
-
-**Spare** = every account (Marcus in, AMEX owed out) [+ the salary, if it
-hasn't landed] − bills still owed this month − next month's rent, pots and
-bills not yet paid − planned transfers not yet ticked − the rest of this
-month's budget − next month's budget − next month's Flex outside the budget
-categories. The moves for the 1st are between counted accounts, so they don't
-change it.
+savings, investments) − this month's unpaid bills and pots with no direct
+debit − the rest of this month's budget.
 
 Stored in `app_config.parity_settings`: ticks per salary month in `payday`;
 the page list in `paydayMonths`; and per salary month in `paydayEdits`, the
-balances typed in for the 1st (`targets`) and typed-over balances for a page
+balances typed in for the 1st (`targets`, £0 when absent) and typed-over balances for a page
 still to come (`balances`).
 
 ### Direct debits in the app
@@ -249,6 +238,6 @@ still to come (`balances`).
 
 ## Where things live
 
-- The payday checklist, what's spare, and the direct debits live in
+- The payday accounts table, checklist, next month's repayments and the direct debits live in
   **Projections → Payday**, next to Projections → Plan. There are already
   enough tabs, so no new ones.
