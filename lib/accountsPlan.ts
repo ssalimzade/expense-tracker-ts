@@ -41,6 +41,8 @@ export interface ParitySettings {
 export interface PaydayEdits {
   balances?: Record<string, number>;
   targets?: Record<string, number>;
+  /** account key → a note for the month. */
+  notes?: Record<string, string>;
 }
 
 const FLAG_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -91,7 +93,15 @@ export function sanitizeParitySettings(raw: unknown): ParitySettings {
       const targets = amounts(e.targets);
       if (balances) out.balances = balances;
       if (targets) out.targets = targets;
-      if (balances || targets) paydayEdits[m] = out;
+      if (e.notes && typeof e.notes === "object") {
+        const notes: Record<string, string> = {};
+        for (const [k, v] of Object.entries(e.notes as Dict).slice(0, 20)) {
+          const t = typeof v === "string" ? v.trim().slice(0, 200) : "";
+          if (ACCOUNT_RE.test(k) && t) notes[k] = t;
+        }
+        if (Object.keys(notes).length) out.notes = notes;
+      }
+      if (Object.keys(out).length) paydayEdits[m] = out;
     }
   }
   return { labels, payday, paydayMonths, paydayEdits };

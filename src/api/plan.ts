@@ -17,6 +17,7 @@ export interface ParitySettings {
 export interface PaydayEdits {
   balances?: Record<string, number>;
   targets?: Record<string, number>;
+  notes?: Record<string, string>;
 }
 
 export type DebitSource =

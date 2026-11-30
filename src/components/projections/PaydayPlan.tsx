@@ -30,7 +30,8 @@ const LABEL = "text-xs font-bold uppercase tracking-[0.14em] text-gray-400";
 const CARD =
   "relative rounded-2xl ring-1 before:absolute before:inset-x-5 before:top-0 before:h-1 before:rounded-b-full px-2 py-2 text-center sm:px-4 sm:py-4";
 /** One account row: name, the last day, the 1st — the same columns at every width. */
-const ROW = "grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-x-2 px-4 sm:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem] sm:gap-x-3 sm:px-6";
+const ROW =
+  "grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-x-2 px-4 sm:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem] sm:gap-x-3 sm:px-6 lg:grid-cols-[minmax(7rem,11rem)_7.5rem_7.5rem_minmax(0,1fr)]";
 const INPUT = "!w-full !rounded-lg !bg-gray-50 !px-2 !text-right !font-semibold ring-1 dark:!bg-gray-800";
 const BAD = "text-[#c9584f] dark:text-[#e8938a]";
 
@@ -51,6 +52,30 @@ const signed = (n: number) => {
   const r = Math.round(n);
   return `${r < 0 ? "−" : ""}${gbp0(Math.abs(r))}`;
 };
+
+/** A one-line note, saved when you leave the box. */
+function NoteInput({ value, onCommit, label, className = "" }: { value: string; onCommit: (t: string) => void; label: string; className?: string }) {
+  const [text, setText] = useState(value);
+  const [seen, setSeen] = useState(value);
+  // Take a new saved value, unless it's the one already showing.
+  if (value !== seen) {
+    setSeen(value);
+    setText(value);
+  }
+  return (
+    <input
+      type="text"
+      value={text}
+      maxLength={200}
+      placeholder="Note"
+      aria-label={label}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => text.trim() !== value && onCommit(text.trim())}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      className={`w-full rounded-lg bg-gray-50 px-2.5 py-1 text-sm text-gray-700 ring-1 ring-gray-200 placeholder:text-gray-300 focus:outline-none focus:ring-gray-400 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-700 dark:placeholder:text-gray-600 ${className}`}
+    />
+  );
+}
 
 function Check({ done }: { done: boolean }) {
   return (
@@ -332,16 +357,16 @@ function PaydayMonth({
       else forMonth[id] = true;
       return { ...s, payday: { ...s.payday, [target]: forMonth } };
     });
-  const edit = (kind: keyof PaydayEdits, key: string, value: number | null) =>
+  const edit = <K extends keyof PaydayEdits>(kind: K, key: string, value: NonNullable<PaydayEdits[K]>[string] | null) =>
     update((s) => {
       const e: PaydayEdits = { ...(s.paydayEdits[target] ?? {}) };
-      const map = { ...(e[kind] ?? {}) };
+      const map: Record<string, unknown> = { ...(e[kind] ?? {}) };
       if (value == null) delete map[key];
       else map[key] = value;
-      if (Object.keys(map).length) e[kind] = map;
+      if (Object.keys(map).length) e[kind] = map as PaydayEdits[K];
       else delete e[kind];
       const all = { ...s.paydayEdits };
-      if (e.balances || e.targets) all[target] = e;
+      if (e.balances || e.targets || e.notes) all[target] = e;
       else delete all[target];
       return { ...s, paydayEdits: all };
     });
@@ -391,6 +416,7 @@ function PaydayMonth({
               <span>Account</span>
               <span className="text-right">{endLabel}</span>
               <span className="text-right">{onLabel}</span>
+              <span className="hidden lg:block">Notes</span>
             </div>
             <ul className="divide-y divide-gray-100 dark:divide-gray-800">
               {alloc.accounts.map((a) => {
@@ -434,6 +460,15 @@ function PaydayMonth({
                         ariaLabel={`${a.label} on ${onLabel}`}
                         className={`${INPUT} ring-gray-200 dark:ring-gray-700 ${short ? BAD : ""}`}
                       />
+                      <NoteInput
+                        value={edits.notes?.[k] ?? ""}
+                        onCommit={(t) => edit("notes", k, t || null)}
+                        label={`${a.label} note`}
+                        className="hidden lg:block"
+                      />
+                    </div>
+                    <div className="mt-1.5 px-4 sm:px-6 lg:hidden">
+                      <NoteInput value={edits.notes?.[k] ?? ""} onCommit={(t) => edit("notes", k, t || null)} label={`${a.label} note`} />
                     </div>
                     {a.minimum > 0.5 && (
                       <p className={`mt-1 px-4 text-[11px] leading-snug sm:px-6 ${short ? BAD : "text-gray-400"}`}>

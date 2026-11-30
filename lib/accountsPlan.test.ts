@@ -17,14 +17,14 @@ describe("sanitizeParitySettings", () => {
       sanitizeParitySettings({
         paydayMonths: ["2026-12", "2026-11", "2026-12", "2026-13", 5],
         paydayEdits: {
-          "2026-12": { balances: { monzo: 1200.456, "Bad!": 3, chase: "9" }, targets: { santander: 150 } },
+          "2026-12": { balances: { monzo: 1200.456, "Bad!": 3, chase: "9" }, targets: { santander: 150 }, notes: { monzo: "  for Xmas  ", chase: "  ", lloyds: 5 } },
           "2026-13": { balances: { monzo: 1 } },
           "2027-01": { balances: {}, targets: { lloyds: Infinity } },
         },
       }),
     ).toMatchObject({
       paydayMonths: ["2026-11", "2026-12"],
-      paydayEdits: { "2026-12": { balances: { monzo: 1200.46 }, targets: { santander: 150 } } },
+      paydayEdits: { "2026-12": { balances: { monzo: 1200.46 }, targets: { santander: 150 }, notes: { monzo: "for Xmas" } } },
     });
   });
 
