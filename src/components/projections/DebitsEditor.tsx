@@ -16,6 +16,23 @@ const FIELD =
 const ordinal = (n: number) =>
   `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
 
+/** Each bank its own muted colour, so which account a debit leaves is clear at a glance. */
+const ACCOUNT_TONE: Record<string, string> = {
+  lloyds: "bg-[#8fae73]/15 text-[#5d7a45] ring-[#8fae73]/40 dark:text-[#a9c48f]",
+  santander: "bg-[#7fb0e0]/15 text-[#3f6f9e] ring-[#7fb0e0]/40 dark:text-[#a9cdf0]",
+  monzo: "bg-[#9d88cf]/15 text-[#6a55a0] ring-[#9d88cf]/40 dark:text-[#c3b5ea]",
+  chase: "bg-[#5fa8a8]/15 text-[#2f7676] ring-[#5fa8a8]/40 dark:text-[#93cccc]",
+};
+
+function AccountPill({ account }: { account: string }) {
+  const tone = ACCOUNT_TONE[account] ?? "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700";
+  return (
+    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 ${tone}`}>
+      {debitAccountLabel(account)}
+    </span>
+  );
+}
+
 /** Rent-tab items that can be a direct debit: not rent (paid by hand on payday), not pots. */
 const debitableItems = (rent: RentData) =>
   (rent.items ?? []).filter((it) => it.key !== "flat" && !it.saved && !it.pot_default);
@@ -246,10 +263,11 @@ export default function DebitsEditor({
           ) : (
             <li key={d.id} className="flex items-center gap-2 pr-4 hover:bg-gray-50 dark:hover:bg-gray-800/40 sm:gap-3 sm:pr-6">
               <button type="button" onClick={() => setEditing(d.id)} className="min-w-0 flex-1 py-2.5 pl-4 text-left sm:pl-6">
-                <span className="block truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{d.label}</span>
-                <span className="block truncate text-[11px] text-gray-400">
-                  {debitAccountLabel(d.account)} · {sourceLabel(d.source, rent)}
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{d.label}</span>
+                  <AccountPill account={d.account} />
                 </span>
+                <span className="block truncate text-[11px] text-gray-400">{sourceLabel(d.source, rent)}</span>
               </button>
               {/* When it's usually taken — changed right here. */}
               <label className="shrink-0">
