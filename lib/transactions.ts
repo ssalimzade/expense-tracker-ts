@@ -262,6 +262,10 @@ export const repaymentId = (description: string, createdIso: string) =>
 // ── Rent reconcile ──────────────────────────────────────────────────────────
 
 // subcategory -> [rent item key, month offset]
+// Energy's −1 is the old arrears rule: Octopus bills a month's usage around the
+// 12th of the next, so a payment was booked to the month before. From December
+// 2026 a payment counts in the month it's paid, like every other bill
+// (`ENERGY_SAME_MONTH_FROM`). Earlier payments keep the row they were linked to.
 const SUBCAT_TO_RENT_ITEM: Record<string, [string, number]> = {
   Rent: ["flat", 1],
   Energy: ["energy", -1],
@@ -269,6 +273,9 @@ const SUBCAT_TO_RENT_ITEM: Record<string, [string, number]> = {
   Wifi: ["wifi", 0],
   "Council Tax": ["council_tax", 0],
 };
+
+/** First month whose energy payment counts in the month it's paid (BUSINESS_RULES.md). */
+export const ENERGY_SAME_MONTH_FROM = "2026-12";
 
 function shiftMonth(yr: number, mo: number, offset: number): string {
   const base = yr * 12 + (mo - 1) + offset;
@@ -349,7 +356,8 @@ export async function reconcileRent(sql: Sql, year: number): Promise<Row> {
 
       const mapping = SUBCAT_TO_RENT_ITEM[sub];
       if (!mapping) continue;
-      const [itemKey, offset] = mapping;
+      const [itemKey, ruleOffset] = mapping;
+      const offset = itemKey === "energy" && txMonth >= ENERGY_SAME_MONTH_FROM ? 0 : ruleOffset;
       const targetMonth = shiftMonth(r.yr, r.mo, offset);
       if (!targetMonth.startsWith(String(year))) continue;
       const bucket = (out[targetMonth] ??= {});

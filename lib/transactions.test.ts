@@ -37,9 +37,19 @@ describe("month offsets", () => {
     expect(out["2026-04"].flat).toMatchObject({ amount: 1900, date: "2026-03-01" });
   });
 
-  it("counts energy towards the month before it was paid", async () => {
+  it("counted energy towards the month before it was paid, until December 2026", async () => {
     const out = await run([monzo(at("2026-03-05"), "OCTOPUS ENERGY", -85.5)]);
     expect(out["2026-02"].energy).toMatchObject({ amount: 85.5 });
+  });
+
+  it("from December 2026, counts energy in the month it's paid", async () => {
+    const out = await run([
+      monzo(at("2026-11-12"), "OCTOPUS ENERGY", -95.87), // last arrears payment → October
+      monzo(at("2026-12-14"), "OCTOPUS ENERGY", -55), // → December, not November
+    ]);
+    expect(out["2026-10"].energy).toMatchObject({ amount: 95.87 });
+    expect(out["2026-11"]?.energy).toBeUndefined();
+    expect(out["2026-12"].energy).toMatchObject({ amount: 55, date: "2026-12-14" });
   });
 
   it("counts water, wifi and council tax in their own month", async () => {
@@ -58,9 +68,14 @@ describe("month offsets", () => {
     expect(out["2026-01"].flat).toMatchObject({ amount: 1900 });
   });
 
-  it("pulls an energy bill paid in January back into the previous December", async () => {
-    const out = await run([monzo(at("2027-01-08"), "OCTOPUS ENERGY", -90)]);
-    expect(out["2026-12"].energy).toMatchObject({ amount: 90 });
+  it("pulled an energy bill paid in January back into the previous December (old rule)", async () => {
+    const out = await run([monzo(at("2026-01-08"), "OCTOPUS ENERGY", -90)], 2025);
+    expect(out["2025-12"].energy).toMatchObject({ amount: 90 });
+  });
+
+  it("keeps a January 2027 energy bill in January", async () => {
+    const out = await run([monzo(at("2027-01-08"), "OCTOPUS ENERGY", -90)], 2027);
+    expect(out["2027-01"].energy).toMatchObject({ amount: 90 });
   });
 });
 

@@ -78,7 +78,7 @@ export interface DiffPart {
 /**
  * The Diff-in-bills card: for every bill actually PAID in `month`, allocated −
  * paid. Bills reconcile to rows that can sit in another month (energy is billed
- * in arrears), so this groups by payment date, not by row. Pot settlements are
+ * in arrears until Dec 2026), so this groups by payment date, not by row. Pot settlements are
  * the same shape: what the pot put towards a bill is what was allocated.
  *
  * `total` is rounded for the card; `raw` is what arithmetic should use.

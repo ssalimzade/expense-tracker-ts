@@ -117,6 +117,20 @@ That total includes rent and the pot set-asides, trued up for pot settlements.
   £200 contribution stored on January 2026 is a past exception, not the
   arrangement.
 
+## Which month a bill counts in
+
+A bill payment links to the Rent-tab row for the month it's paid. Water, wifi
+and council tax have always worked this way. Rent is the exception: it's paid
+on payday for the coming month.
+
+**Energy changed in December 2026.** Octopus bills a month's usage around the
+12th of the next month. Until November 2026 that payment was booked to the month
+before; the 12 Nov payment, for example, sits on the October row. From
+December 2026 an energy payment counts in the month it's paid: mid-December's
+goes against December's £55. November is the changeover month, so its row is
+ticked paid at £0. Earlier payments keep the rows they were linked to
+(`ENERGY_SAME_MONTH_FROM` in `lib/transactions.ts`).
+
 ## Month-end leftover
 
 Whatever budget is left at the end of a month doesn't stay in the accounts. It
