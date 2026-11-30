@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTransactions } from "../../hooks/useTransactions";
 import { useBudget } from "../../hooks/useBudget";
 import { useRent, useSaveRentMonth } from "../../hooks/useRent";
@@ -12,7 +12,7 @@ import { useProjections } from "../../hooks/useProjections";
 import { useRemuneration } from "../../hooks/useRemuneration";
 import { useRepayments } from "../../hooks/useRepayments";
 import { budgetTotal } from "../../hooks/useParityCheck";
-import type { PaydayEdits, ParitySettings } from "../../api/plan";
+import type { PaydayCheck, PaydayEdits, ParitySettings } from "../../api/plan";
 import { ACCOUNT_KEYS, isAutoSource, type AccountKey } from "../../lib/balances";
 import { dayMonth, monthName } from "../../lib/parity";
 import { paydayPlan, type PaydayStep } from "../../lib/payday";
@@ -420,7 +420,8 @@ function PaydayMonth({
       else forMonth[id] = true;
       return { ...s, payday: { ...s.payday, [target]: forMonth } };
     });
-  const edit = <K extends keyof PaydayEdits>(kind: K, key: string, value: NonNullable<PaydayEdits[K]>[string] | null) =>
+  type MapKind = Exclude<keyof PaydayEdits, "check">;
+  const edit = <K extends MapKind>(kind: K, key: string, value: NonNullable<PaydayEdits[K]>[string] | null) =>
     update((s) => {
       const e: PaydayEdits = { ...(s.paydayEdits[target] ?? {}) };
       const map: Record<string, unknown> = { ...(e[kind] ?? {}) };
@@ -433,6 +434,9 @@ function PaydayMonth({
       else delete all[target];
       return { ...s, paydayEdits: all };
     });
+  /** Keep the check as it stands for this capture. */
+  const freezeCheck = (check: PaydayCheck) =>
+    update((s) => ({ ...s, paydayEdits: { ...s.paydayEdits, [target]: { ...(s.paydayEdits[target] ?? {}), check } } }));
 
   /**
    * Tick or untick a Rent-tab item for the salary's month, in the Rent tab
@@ -600,15 +604,24 @@ function PaydayMonth({
             ))}
           </ul>
           {/* What the accounts should hold on the 1st, against what you've planned. */}
+          {captured && canEdit && edits.check?.at !== values.captured_at && (
+            <FreezeCheck at={values.captured_at!} needed={alloc.needed} onFreeze={freezeCheck} />
+          )}
           {(() => {
-            const n = alloc.needed;
+            // Once the month's balances are captured, so is this check: later
+            // changes to the budget, Flex or bills don't move it.
+            const frozen = captured && edits.check?.at === values.captured_at ? edits.check : null;
+            const n = frozen ?? alloc.needed;
             const diff = Math.round(planTotal - n.total);
             const ok = diff === 0;
             const row = "flex items-baseline justify-between gap-3";
             const op = "inline-block w-4 text-gray-400";
             return (
               <div className="m-3 mt-auto rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 dark:bg-gray-800/40 dark:ring-gray-800">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">On {onLabel}</p>
+                <p className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                  On {onLabel}
+                  {frozen && <span className="normal-case tracking-normal text-[#5d7a45] dark:text-[#a9c48f]">✓ Captured</span>}
+                </p>
                 <div className="mt-2 space-y-1 text-sm tabular-nums text-gray-600 dark:text-gray-300">
                   <p className={row}>
                     <span>
@@ -698,4 +711,14 @@ function PaydayMonth({
       )}
     </div>
   );
+}
+
+/** Saves the check as it stands now, once, for the capture it belongs to. */
+function FreezeCheck({ at, needed, onFreeze }: { at: string; needed: Omit<PaydayCheck, "at">; onFreeze: (c: PaydayCheck) => void }) {
+  useEffect(() => {
+    onFreeze({ at, budget: needed.budget, flex: needed.flex, bills: needed.bills, billsWhy: needed.billsWhy, total: needed.total });
+    // Once per capture: the parent stops rendering this when the check is saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at]);
+  return null;
 }

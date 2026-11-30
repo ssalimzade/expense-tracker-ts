@@ -36,6 +36,20 @@ describe("sanitizeParitySettings", () => {
     expect(kept[0]).toBe("2024-07");
   });
 
+  it("keeps a frozen check with a real timestamp and finite figures", () => {
+    const check = { at: "2026-11-30T21:00:00.000Z", budget: 1693, flex: 816.33, bills: 259, billsWhy: "EE £13", total: 1135.67 };
+    const s = sanitizeParitySettings({
+      paydayEdits: {
+        "2026-12": { check },
+        "2027-01": { check: { ...check, at: "<script>" } },
+        "2027-02": { check: { ...check, total: "1e99" } },
+      },
+    });
+    expect(s.paydayEdits["2026-12"].check).toEqual(check);
+    expect(s.paydayEdits["2027-01"]).toBeUndefined();
+    expect(s.paydayEdits["2027-02"]).toBeUndefined();
+  });
+
   it("survives garbage", () => {
     const empty = { labels: {}, payday: {}, paydayMonths: [], paydayEdits: {} };
     expect(sanitizeParitySettings(null)).toEqual(empty);

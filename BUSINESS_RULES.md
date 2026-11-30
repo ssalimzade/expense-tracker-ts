@@ -234,6 +234,11 @@ month's `balance_data`). From then on the month shows those figures, never the
 live feed — so it still reads as it ended once the next month starts.
 **Recapture** takes the live figures again; **Unfreeze** goes back to
 following the bank. The Payday page's last-day column shows captured figures too.
+The page's "On the 1st" check is frozen with it: the first time the Payday page
+is open after a capture it saves the budget, Flex, bills and Should-be figures
+(`paydayEdits[month].check`, tagged with that `captured_at`), and shows those
+from then on, marked "✓ Captured". A recapture saves a fresh one; Unfreeze goes
+back to working them out live.
 
 The Budget tab's check is just the verdict: Remaining against Total Balance —
 "Accounts match the budget", or by how much they hold more or less.

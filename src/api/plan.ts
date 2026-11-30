@@ -19,6 +19,18 @@ export interface PaydayEdits {
   targets?: Record<string, number>;
   notes?: Record<string, string>;
   formulas?: Record<string, string>;
+  check?: PaydayCheck;
+}
+
+/** The "On the 1st" check as it stood when the month's balances were captured. */
+export interface PaydayCheck {
+  /** The capture it belongs to (balance_data captured_at); a recapture takes a new one. */
+  at: string;
+  budget: number;
+  flex: number;
+  bills: number;
+  billsWhy: string;
+  total: number;
 }
 
 export type DebitSource =

@@ -45,6 +45,8 @@ export interface PaydayEdits {
   notes?: Record<string, string>;
   /** account key → the sum its balance for the 1st was typed as ("600-15.5+99"). */
   formulas?: Record<string, string>;
+  /** The "On the 1st" check frozen when the month's balances were captured. */
+  check?: { at: string; budget: number; flex: number; bills: number; billsWhy: string; total: number };
 }
 
 const FLAG_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -110,6 +112,13 @@ export function sanitizeParitySettings(raw: unknown): ParitySettings {
           if (ACCOUNT_RE.test(k) && /^[0-9.+\-*/()£, −–×÷]{1,120}$/.test(t)) formulas[k] = t;
         }
         if (Object.keys(formulas).length) out.formulas = formulas;
+      }
+      const c = e.check as Dict | null | undefined;
+      if (c && typeof c === "object" && typeof c.at === "string" && /^[0-9T:.\-+Z]{10,40}$/.test(c.at)) {
+        const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e7 ? Math.round(v * 100) / 100 : null);
+        const [budget, flex, bills, total] = [c.budget, c.flex, c.bills, c.total].map(num);
+        if (budget != null && flex != null && bills != null && total != null)
+          out.check = { at: c.at, budget, flex, bills, total, billsWhy: typeof c.billsWhy === "string" ? c.billsWhy.slice(0, 300) : "" };
       }
       if (Object.keys(out).length) paydayEdits[m] = out;
     }
