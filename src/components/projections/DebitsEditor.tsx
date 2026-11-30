@@ -243,22 +243,39 @@ export default function DebitsEditor({
               />
             </li>
           ) : (
-            <li key={d.id}>
+            <li key={d.id} className="flex items-center gap-2 pr-4 hover:bg-gray-50 dark:hover:bg-gray-800/40 sm:gap-3 sm:pr-6">
+              <button type="button" onClick={() => setEditing(d.id)} className="min-w-0 flex-1 py-2.5 pl-4 text-left sm:pl-6">
+                <span className="block truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{d.label}</span>
+                <span className="block truncate text-[11px] text-gray-400">
+                  {debitAccountLabel(d.account)} · {sourceLabel(d.source, rent)}
+                </span>
+              </button>
+              {/* When it's usually taken — changed right here. */}
+              <label className="shrink-0">
+                <span className="sr-only">{d.label} is taken on</span>
+                <select
+                  value={d.day ?? ""}
+                  onChange={(e) => {
+                    const day = e.target.value ? Number(e.target.value) : undefined;
+                    save.mutate(debits.map((x) => (x.id === d.id ? { ...x, day } : x)));
+                  }}
+                  className="cursor-pointer appearance-none rounded-lg bg-gray-100 px-2 py-1 text-center text-xs font-semibold text-gray-600 outline-none ring-1 ring-transparent hover:ring-gray-300 focus:ring-gray-400 dark:bg-gray-800 dark:text-gray-300 dark:hover:ring-gray-600"
+                >
+                  <option value="">Day not set</option>
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>
+                      {ordinal(n)} of each month
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 type="button"
                 onClick={() => setEditing(d.id)}
-                className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800/40 sm:px-6"
+                className="flex shrink-0 items-center gap-2 py-2.5 text-sm tabular-nums text-gray-700 dark:text-gray-200"
+                aria-label={`Edit ${d.label}`}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{d.label}</span>
-                  <span className="block truncate text-[11px] text-gray-400">
-                    {debitAccountLabel(d.account)} · {sourceLabel(d.source, rent)}
-                    {d.day ? ` · on the ${ordinal(d.day)}` : ""}
-                  </span>
-                </span>
-                <span className="shrink-0 text-sm tabular-nums text-gray-700 dark:text-gray-200">
-                  {gbp(amountOf(d))}
-                </span>
+                {gbp(amountOf(d))}
                 <svg viewBox="0 0 16 16" fill="currentColor" className="h-4 w-4 shrink-0 text-gray-300" aria-hidden>
                   <path d="M6.2 4.2a.75.75 0 0 1 1.06 0l3.27 3.27a.75.75 0 0 1 0 1.06L7.26 11.8a.75.75 0 1 1-1.06-1.06L8.94 8 6.2 5.26a.75.75 0 0 1 0-1.06Z" />
                 </svg>
