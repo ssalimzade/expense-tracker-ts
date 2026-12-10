@@ -40,11 +40,9 @@ export default function RequisitionBanner() {
     ? "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
     : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200";
 
-  // One source → targeted command; several → renew them all in one go.
-  const command =
-    expiring.length === 1
-      ? `python -m gocardless.renew ${expiring[0].source}`
-      : "python renew_all.py";
+  // Name exactly the expiring sources: renew_all.py handles GoCardless banks
+  // and Monzo alike, and naming them keeps banks that aren't due out of re-auth.
+  const command = `python renew_all.py ${expiring.map((r) => r.source).join(" ")}`;
 
   return (
     <div role="alert" className={`border-b px-5 py-2 text-sm ${tone}`}>
