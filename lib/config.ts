@@ -69,7 +69,10 @@ function rechain(rows: Dict[]): Dict[] {
 }
 export async function upsertSavingsRow(sql: Sql, row: Dict): Promise<Dict[]> {
   const rows = await kvGet<Dict[]>(sql, "savings_data", []);
-  const i = rows.findIndex((r) => r.start_date === row.start_date);
+  // Matched by month, not the exact string: rows have been stored both as
+  // "…T00:00:00" and "…T00:00:00.000", and a month must never get two.
+  const month = String(row.start_date ?? "").slice(0, 7);
+  const i = rows.findIndex((r) => String(r.start_date ?? "").slice(0, 7) === month);
   if (i >= 0) rows[i] = row;
   else rows.push(row);
   rechain(rows);

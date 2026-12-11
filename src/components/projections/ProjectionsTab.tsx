@@ -15,6 +15,7 @@ import { gbp0, currentMonthKey } from "../../lib/format";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { projectedAllocation } from "../../lib/rent";
 import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
+import { savingsMonthDates } from "../../lib/savingsYear";
 import ProjectionsTable from "./ProjectionsTable";
 import PaydayPlan from "./PaydayPlan";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
@@ -135,8 +136,7 @@ export default function ProjectionsTab() {
             saveSavings.mutate({ ...existing, [field]: value });
           } else {
             const seed: Partial<SavingsRow> = {
-              start_date: `${month}-01T00:00:00.000`,
-              end_date: "",
+              ...savingsMonthDates(month),
               starting_balance: 0,
               home_contributions: 0,
               savings: 0,

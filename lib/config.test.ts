@@ -8,6 +8,7 @@ import {
   cleanSavingsGoal,
   upsertSavingsGoal,
   deleteSavingsGoal,
+  upsertSavingsRow,
 } from "./config";
 
 type Item = { key: string; label: string; saved: boolean; pot_default?: boolean };
@@ -267,5 +268,26 @@ describe("savings goals", () => {
     await upsertSavingsGoal(sql, { id: "g1", ...goal });
     await upsertSavingsGoal(sql, { id: "g2", ...goal });
     expect((await deleteSavingsGoal(sql, "g1")).map((g) => g.id)).toEqual(["g2"]);
+  });
+});
+
+describe("upsertSavingsRow", () => {
+  const row = (start_date: string, savings: number) => ({
+    start_date,
+    end_date: "",
+    starting_balance: 100,
+    home_contributions: 0,
+    savings,
+    adjustments: 0,
+    investments: 0,
+    adjustment_notes: "",
+  });
+
+  it("replaces a month's row whichever way its date was written", async () => {
+    const sql = fakeSql({ config: { savings_data: [row("2027-01-01T00:00:00", 300)] } });
+    const rows = await upsertSavingsRow(sql, row("2027-01-01T00:00:00.000", 250));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].savings).toBe(250);
+    expect(rows[0].ending_balance).toBe(350);
   });
 });

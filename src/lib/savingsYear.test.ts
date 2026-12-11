@@ -20,7 +20,8 @@ describe("savingsYearRows", () => {
   it("fills next year with twelve blank months carrying December's balance", () => {
     const rows = savingsYearRows(data, "2027", "2026");
     expect(rows).toHaveLength(12);
-    expect(rows[0].start_date).toBe("2027-01-01T00:00:00.000");
+    expect(rows[0].start_date).toBe("2027-01-01T00:00:00");
+    expect(rows[1].end_date).toBe("2027-02-28T00:00:00");
     expect(rows.every((r) => r.starting_balance === 300 && r.ending_balance === 300)).toBe(true);
   });
 
