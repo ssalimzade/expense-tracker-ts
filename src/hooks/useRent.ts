@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchRent, saveRentItem, saveRentMonth, saveRentPot } from "../api/rent";
 import { addMonths } from "../lib/savingsGoal";
 import { toMonthKey } from "../lib/format";
@@ -46,8 +46,6 @@ export function useRent(year?: string) {
     queryKey: own ? ["rent", own] : ["rent"],
     queryFn: () => fetchRent(own),
     select: applyUnlinked,
-    // Switching to an older year keeps the last view on screen until it lands.
-    placeholderData: keepPreviousData,
   });
 }
 

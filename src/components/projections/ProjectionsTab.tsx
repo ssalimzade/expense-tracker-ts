@@ -13,6 +13,7 @@ import type { ProjectionRow, ProjectionView, ProjectionInput, AllocationField } 
 import type { SavingsRow } from "../../types/savings";
 import { gbp0, toMonthKey } from "../../lib/format";
 import { currentNetMonthly } from "../../lib/remuneration";
+import { lastAllocatedMonth, rentAllocated } from "../../lib/rent";
 import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
 import ProjectionsTable from "./ProjectionsTable";
 import PaydayPlan from "./PaydayPlan";
@@ -64,20 +65,12 @@ export default function ProjectionsTab() {
 
         const projByMonth = new Map(projections.map((p) => [p.month, p]));
         const savByMonth = new Map(savings.map((s) => [s.start_date.slice(0, 7), s]));
-        const rentTotal = (month: string) => {
-          const entry = rent.months[month];
-          if (!entry) return 0;
-          return rent.items.reduce((sum, it) => sum + (entry[it.key]?.amount ?? 0), 0);
-        };
         // Past the last month with bills set (next year, before it's filled in),
         // rent carries on at that month's figure, the way salary carries on at
         // today's pay — rather than £0, which would overstate every buffer.
-        const lastRentMonth = Object.keys(rent.months)
-          .filter((m) => rentTotal(m) > 0)
-          .sort()
-          .pop();
+        const lastRent = lastAllocatedMonth(rent);
         const rentFor = (month: string) =>
-          lastRentMonth && month > lastRentMonth ? rentTotal(lastRentMonth) : rentTotal(month);
+          lastRent && month > lastRent.month ? lastRent.total : rentAllocated(rent, month);
         // Planner budget total for a month, but only once the plan is mostly filled
         // in (≥ PLANNER_FILL_THRESHOLD of categories budgeted); otherwise 0 so the
         // Monthly row falls back to its own stored value.
@@ -208,7 +201,7 @@ export default function ProjectionsTab() {
             <Hero
               gradient="from-[#4d7c8a] via-[#3b6070] to-[#243c47]"
               badge={planning ? `${year} · plan` : `${year} · ${elapsed.length} month${elapsed.length === 1 ? "" : "s"} so far`}
-              label={planning ? "Money in, planned" : "Money in this year"}
+              label={planning ? "Money in planned" : "Money in this year"}
               value={gbp0(totalIn)}
               decoration={
                 <TrendArt className={IN_COLUMN} />

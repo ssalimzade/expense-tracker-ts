@@ -4,7 +4,7 @@ import { QueryState } from "../common";
 import SavingsTable from "./SavingsTable";
 import { HeroChartHeader, HeroLineChart } from "../HeroCharts";
 import { gbp0, toMonthKey } from "../../lib/format";
-import { selectableYears } from "../../lib/years";
+import { isFutureYear, selectableYears } from "../../lib/years";
 import { savingsYearRows, tracksInvestments } from "../../lib/savingsYear";
 import YearSwitch from "../YearSwitch";
 import { balanceNow } from "../../lib/savingsGoal";
@@ -109,8 +109,10 @@ function VaultHero({
   /** The goal strip along the bottom, once a goal is set. */
   goal?: ReactNode;
 }) {
-  // Year stats only count months that have actually happened.
-  const elapsed = rows.filter((r) => r.start_date.slice(0, 7) <= currentKey());
+  // Year stats only count months that have actually happened — or, for a
+  // year still to come, the whole plan.
+  const planning = isFutureYear(year);
+  const elapsed = planning ? rows : rows.filter((r) => r.start_date.slice(0, 7) <= currentKey());
   const latest = elapsed[elapsed.length - 1];
   const sum = (k: "savings" | "investments" | "home_contributions") => elapsed.reduce((s, r) => s + (r[k] ?? 0), 0);
   const totalSaved = sum("savings");
@@ -156,9 +158,9 @@ function VaultHero({
         <div className="relative min-w-0">
         <PiggyBankArt className={IN_COLUMN} />
         <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] backdrop-blur">
-          {latest ? `As of ${monthName(latest.start_date)} ${year}` : `${year} plan`}
+          {planning || !latest ? `${year} · plan` : `As of ${monthName(latest.start_date)} ${year}`}
         </span>
-        <p className="mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/70">Savings balance</p>
+        <p className="mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/70">{planning ? "Balance planned" : "Savings balance"}</p>
         <p className="mt-1 text-4xl font-extrabold tabular-nums tracking-tight sm:text-5xl">{gbp0(now)}</p>
 
         <div className="mt-5 max-w-xl">
@@ -172,7 +174,7 @@ function VaultHero({
         </div>
 
         <div className={`mt-6 grid grid-cols-2 gap-4 ${showInvestments ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
-          <HeroField label="Saved this year" value={gbp0(totalSaved)} sub={`average ${gbp0(avgPerMonth)} a month`} />
+          <HeroField label={planning ? "Saving planned" : "Saved this year"} value={gbp0(totalSaved)} sub={`average ${gbp0(avgPerMonth)} a month`} />
           <HeroField label="Home" value={gbp0(sum("home_contributions"))} sub="contributions" />
           {showInvestments && <HeroField label="Invested" value={gbp0(sum("investments"))} sub="this year" />}
           <HeroField label="Growth" value={`${now - start >= 0 ? "+" : "−"}${gbp0(Math.abs(now - start))}`} sub="since January" />

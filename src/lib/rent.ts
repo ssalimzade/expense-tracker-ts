@@ -55,3 +55,25 @@ export const rentItemStarted = (item: Pick<RentItemDef, "since">, month: string)
 /** Effective paid = ticked by hand, or a matching transaction exists. */
 export const rentIsPaid = (data: RentData, month: string, key: string): boolean =>
   rentCell(data, month, key).paid || !!rentMatch(data, month, key);
+
+/** A month's allocations added up — what Projections reads as its Rent row. */
+export const rentAllocated = (data: RentData, month: string): number => {
+  const entry = data.months?.[month];
+  if (!entry) return 0;
+  return data.items.reduce((sum, it) => sum + (entry[it.key]?.amount ?? 0), 0);
+};
+
+/**
+ * The last month with the rent itself set, and what all its bills came to.
+ * Months after it (next year, before it's filled in) are taken to cost the
+ * same — Projections plans on that, and the Rent tab says so rather than
+ * showing a bare £0. Keyed on the rent rather than any bill, so a month with
+ * only water entered doesn't set the figure for the rest of the year.
+ */
+export function lastAllocatedMonth(data: RentData): { month: string; total: number } | undefined {
+  const month = Object.keys(data.months ?? {})
+    .filter((m) => (data.months[m]?.flat?.amount ?? 0) > 0)
+    .sort()
+    .pop();
+  return month ? { month, total: rentAllocated(data, month) } : undefined;
+}

@@ -14,13 +14,15 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
   const monthTotal = (m: string) => rentMonthCost(data, m);
   // The figure beside the chart is already the average, so name this month instead.
   const thisMonth = months.includes(currentMonth()) ? monthTotal(currentMonth()) : 0;
+  // A year with nothing set yet would draw an empty box; say so instead.
+  const empty = months.every((m) => monthTotal(m) === 0);
   return (
     <div>
       <HeroChartHeader
         title="Rent & bills each month"
-        note={thisMonth > 0 ? `${gbp0(thisMonth)} this month` : undefined}
+        note={empty ? "nothing set yet" : thisMonth > 0 ? `${gbp0(thisMonth)} this month` : undefined}
       />
-      <HeroBarChart
+      {!empty && <HeroBarChart
         className={className}
         valueLabel="Rent & bills"
         format={gbp0}
@@ -34,7 +36,7 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
             faded: m > currentMonth(),
           };
         })}
-      />
+      />}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import type { RentData, RentMatch } from "../../types/rent";
 import { gbp0, toMonthKey } from "../../lib/format";
 import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
 import { currentNetMonthly } from "../../lib/remuneration";
-import { rentIsPaid, rentShare } from "../../lib/rent";
+import { lastAllocatedMonth, rentIsPaid, rentShare } from "../../lib/rent";
 import RentTable from "./RentTable";
 import RentPots from "./RentPots";
 import { potViews, potsTotal, rentMonthCost } from "../../lib/pots";
@@ -31,11 +31,15 @@ export default function RentTab({ onOpenTransactions }: Props) {
   const currentYear = currentMonth.slice(0, 4);
   const [year, setYear] = useState(currentYear);
   const query = useRent(year);
+  // Pots stand as of today, whichever year is on screen, so they always read
+  // the default window's matches — an older year's would undercount them, and
+  // settling from that view would save a wrong figure.
+  const liveQuery = useRent();
   const remQuery = useRemuneration();
   const section = usePhoneSection("rent-section", SECTIONS);
 
   return (
-    <QueryState isLoading={query.isLoading} error={query.error}>
+    <QueryState isLoading={query.isLoading || liveQuery.isLoading} error={query.error || liveQuery.error}>
       {(() => {
         const data: RentData = query.data ?? { items: [], months: {} };
         const reconciled = data.reconciled ?? {};
@@ -49,6 +53,8 @@ export default function RentTab({ onOpenTransactions }: Props) {
         ].sort();
         // A year that hasn't started has nothing "so far": its figures are the plan.
         const planning = isFutureYear(year);
+        // What an unfilled year is assumed to cost (the last month with bills).
+        const carried = lastAllocatedMonth(data);
         // Every headline figure reports your share — the bill net of anything a
         // flatmate covers — so the tab answers "what did this cost me".
         const cost = (m: string, k: string) => rentShare(data, m, k);
@@ -72,7 +78,8 @@ export default function RentTab({ onOpenTransactions }: Props) {
         // Set aside is a live balance, not a running total: it counts what is
         // sitting in the pots right now, across all time, so a pot that has been
         // settled into savings stops being counted.
-        const pots = potViews(data, currentMonth);
+        const live: RentData = liveQuery.data ?? data;
+        const pots = potViews(live, currentMonth);
         const setAside = potsTotal(pots);
         const openPots = pots.filter((p) => !p.closed).length;
         const monthsSet = ytdMonths.filter((m) =>
@@ -100,7 +107,11 @@ export default function RentTab({ onOpenTransactions }: Props) {
               }
               under={
                 <HeroChip>
-                  {gbp0(costYtd / activeMonths)} a month on average, your share
+                  {planning && monthsSet === 0
+                    ? carried
+                      ? `No bills set yet — Projections assumes ${gbp0(carried.total)} a month`
+                      : "No bills set yet"
+                    : `${gbp0(costYtd / activeMonths)} a month on average, your share`}
                 </HeroChip>
               }
               aside={<div className="w-[26rem] xl:w-[32rem]"><BillsHeroChart data={data} months={months} className="h-32" /></div>}
@@ -117,7 +128,7 @@ export default function RentTab({ onOpenTransactions }: Props) {
                       warn: outstanding > 0,
                     },
                 { label: "In bills pots", value: gbp0(setAside), sub: openPots === 1 ? "1 open pot" : `${openPots} open pots` },
-                { label: "Rent to salary", value: `${rentToSalary.toFixed(0)}%`, sub: "this month" },
+                { label: "Rent to salary", value: `${rentToSalary.toFixed(0)}%`, sub: planning ? "now" : "this month" },
               ]}
             >
               {/* Phones get the same chart, under the figures rather than beside them. */}
@@ -129,7 +140,7 @@ export default function RentTab({ onOpenTransactions }: Props) {
             <PhoneSectionTabs sections={SECTIONS} value={section.value} onChange={section.change} />
 
             <div className={section.show("pots")}>
-              <RentPots data={data} upTo={currentMonth} />
+              <RentPots data={live} upTo={currentMonth} />
             </div>
 
             <div className={section.show("months")}>
