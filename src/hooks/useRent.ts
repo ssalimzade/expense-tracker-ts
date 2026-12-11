@@ -1,5 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchRent, saveRentItem, saveRentMonth, saveRentPot } from "../api/rent";
+import { addMonths } from "../lib/savingsGoal";
+import { toMonthKey } from "../lib/format";
 import type { RentData, RentMonthEntry, RentPotSettlement, RentReconciled } from "../types/rent";
 
 /**
@@ -26,11 +28,26 @@ function applyUnlinked(data: RentData): RentData {
   return next ? { ...data, reconciled: next, unlinked_matches: removed } : data;
 }
 
-export function useRent() {
+/**
+ * Whether the server's default window (the last twelve months through the end
+ * of next year) matches every row of `year` — if not, ask for the year itself.
+ */
+export const yearInDefaultWindow = (year: string, now = new Date()) =>
+  `${year}-01` >= addMonths(toMonthKey(now), -12) && Number(year) <= now.getFullYear() + 1;
+
+/**
+ * Rent items, every month's entries, and bank matches. Every view shares the
+ * default window's cache; only an older year on the Rent tab, passed as
+ * `year`, fetches a calendar year of matches of its own.
+ */
+export function useRent(year?: string) {
+  const own = year !== undefined && !yearInDefaultWindow(year) ? year : undefined;
   return useQuery({
-    queryKey: ["rent"],
-    queryFn: fetchRent,
+    queryKey: own ? ["rent", own] : ["rent"],
+    queryFn: () => fetchRent(own),
     select: applyUnlinked,
+    // Switching to an older year keeps the last view on screen until it lands.
+    placeholderData: keepPreviousData,
   });
 }
 

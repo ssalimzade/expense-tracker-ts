@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { CHART } from "../../lib/chart";
 import type { SavingsRow } from "../../types/savings";
 import { useSaveSavingsRow } from "../../hooks/useSavings";
-import { gbp0 } from "../../lib/format";
+import { gbp0, toMonthKey } from "../../lib/format";
 import { EarlierMonthsButton, useEarlierMonths } from "../EarlierMonths";
 import { commitOnEnter } from "../../lib/keys";
 
@@ -69,10 +69,8 @@ const mo = (iso: string) => {
 
 // "YYYY-MM" key for comparing months.
 const monthKey = (iso: string) => iso.slice(0, 7);
-const currentKey = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-})();
+// Read when asked, not once at load, so a tab left open over New Year moves on.
+const currentKey = () => toMonthKey(new Date());
 
 interface Props {
   rows: SavingsRow[];
@@ -104,9 +102,9 @@ export default function SavingsTable({ rows, showInvestments, seedDate }: Props)
     save.mutate({ ...row, adjustment_notes: notes });
   };
 
-  const monthNow = rows.find((r) => monthKey(r.start_date) === currentKey)?.start_date;
+  const monthNow = rows.find((r) => monthKey(r.start_date) === currentKey())?.start_date;
   // Open with this month and the last couple; anything older is one tap away.
-  const earlierMonths = useEarlierMonths(rows, (r) => monthKey(r.start_date), currentKey);
+  const earlierMonths = useEarlierMonths(rows, (r) => monthKey(r.start_date), currentKey());
   const shownRows = earlierMonths.shown;
   // Scale for the little "what went in" bars: the biggest month's total inflow.
   const inflow = (r: SavingsRow) =>
@@ -175,7 +173,7 @@ export default function SavingsTable({ rows, showInvestments, seedDate }: Props)
         </div>
         <ul className="divide-y divide-gray-50 dark:divide-gray-800/60">
           {shownRows.map((row) => {
-            const isFuture = monthKey(row.start_date) > currentKey;
+            const isFuture = monthKey(row.start_date) > currentKey();
             const isNow = row.start_date === monthNow;
             return (
               <li
@@ -237,7 +235,7 @@ export default function SavingsTable({ rows, showInvestments, seedDate }: Props)
       {/* Phone: one card per month */}
       <ul className="space-y-2 md:hidden">
         {shownRows.map((row) => {
-          const isFuture = monthKey(row.start_date) > currentKey;
+          const isFuture = monthKey(row.start_date) > currentKey();
           const isNow = row.start_date === monthNow;
           const startingDerived = row.start_date !== seedDate;
           const renderField = (field: keyof SavingsRow) => (

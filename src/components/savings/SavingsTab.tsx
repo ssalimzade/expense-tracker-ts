@@ -4,6 +4,9 @@ import { QueryState } from "../common";
 import SavingsTable from "./SavingsTable";
 import { HeroChartHeader, HeroLineChart } from "../HeroCharts";
 import { gbp0, toMonthKey } from "../../lib/format";
+import { selectableYears } from "../../lib/years";
+import { savingsYearRows, tracksInvestments } from "../../lib/savingsYear";
+import YearSwitch from "../YearSwitch";
 import { balanceNow } from "../../lib/savingsGoal";
 import type { SavingsRow } from "../../types/savings";
 import { PiggyBankArt, IN_COLUMN } from "../HeroArt";
@@ -15,10 +18,8 @@ const SECTIONS = [
   { value: "goal", label: "Goals" },
 ] as const;
 
-const currentKey = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-})();
+// Read when asked, not once at load, so a tab left open over New Year moves on.
+const currentKey = () => toMonthKey(new Date());
 
 const monthName = (iso: string) => new Date(iso).toLocaleString("en-GB", { month: "long" });
 
@@ -28,9 +29,10 @@ export default function SavingsTab() {
   const [year, setYear] = useState(currentYear);
 
   const allRows = savingsQuery.data ?? [];
-  const years = [...new Set(allRows.map((r) => r.start_date.slice(0, 4)))].sort();
-  const rows = allRows.filter((r) => r.start_date.startsWith(year));
-  const showInvestments = year === "2026";
+  const years = selectableYears(allRows.map((r) => r.start_date.slice(0, 4)));
+  // This year and next show every month, blank where nothing is saved yet.
+  const rows = savingsYearRows(allRows, year, currentYear);
+  const showInvestments = tracksInvestments(allRows, year);
   // Months and goals are each a full page of their own, so they switch at every width.
   const section = usePhoneSection("savings-section", SECTIONS, true);
   const goals = useSavingsGoals().data ?? [];
@@ -49,21 +51,7 @@ export default function SavingsTab() {
     <QueryState isLoading={savingsQuery.isLoading} error={savingsQuery.error}>
       <div className="mx-auto max-w-7xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-1 rounded-2xl bg-gray-100 p-1 dark:bg-gray-800/70">
-            {years.map((y) => (
-              <button
-                key={y}
-                onClick={() => setYear(y)}
-                className={`rounded-xl px-4 py-1.5 text-sm font-semibold transition ${
-                  y === year
-                    ? "bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white"
-                    : "text-gray-500 hover:text-gray-700 dark:text-gray-400"
-                }`}
-              >
-                {y}
-              </button>
-            ))}
-          </div>
+          <YearSwitch years={years} year={year} onChange={setYear} />
           <span className="flex items-center gap-1.5 rounded-full bg-[#c8b58f]/20 px-3 py-1 text-xs font-medium text-[#7d6540] dark:bg-[#c8b58f]/10 dark:text-[#d2bc92]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#c8b58f]" />
             Wyndham deposit £1,900 — kept separate from this balance
@@ -96,7 +84,8 @@ export default function SavingsTab() {
           <SavingsTable
             rows={rows}
             showInvestments={showInvestments}
-            seedDate={allRows.reduce((min, r) => (!min || r.start_date < min ? r.start_date : min), "")}
+            // The earliest saved row seeds the chain; with none saved, the first shown.
+            seedDate={allRows.reduce((min, r) => (!min || r.start_date < min ? r.start_date : min), "") || (rows[0]?.start_date ?? "")}
           />
         </div>
 
@@ -121,7 +110,7 @@ function VaultHero({
   goal?: ReactNode;
 }) {
   // Year stats only count months that have actually happened.
-  const elapsed = rows.filter((r) => r.start_date.slice(0, 7) <= currentKey);
+  const elapsed = rows.filter((r) => r.start_date.slice(0, 7) <= currentKey());
   const latest = elapsed[elapsed.length - 1];
   const sum = (k: "savings" | "investments" | "home_contributions") => elapsed.reduce((s, r) => s + (r[k] ?? 0), 0);
   const totalSaved = sum("savings");
@@ -151,8 +140,8 @@ function VaultHero({
           return {
             label: monthName(r.start_date),
             title: `${monthName(r.start_date)} ${year}`,
-            actual: key <= currentKey ? r.ending_balance : null,
-            future: key >= currentKey ? r.ending_balance : null,
+            actual: key <= currentKey() ? r.ending_balance : null,
+            future: key >= currentKey() ? r.ending_balance : null,
           };
         })}
       />

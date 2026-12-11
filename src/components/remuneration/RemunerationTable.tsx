@@ -7,7 +7,6 @@ import { commitOnEnter } from "../../lib/keys";
 import { toast } from "../../lib/toast";
 import MoneyInput from "../MoneyInput";
 
-const currentYear = String(new Date().getFullYear());
 
 const DERIVED: [RemunerationDerived, string][] = [
   ["pension", "Pension"],
@@ -73,7 +72,7 @@ export default function RemunerationTable({ rows }: Props) {
     const last = rows[rows.length - 1];
     save.mutate({
       row: {
-        period: `New update ${currentYear}`,
+        period: `New update ${new Date().getFullYear()}`,
         gross: last?.gross ?? 0,
         bonus: last?.bonus ?? 0,
         pension_pct: last?.pension_pct ?? 0.04,

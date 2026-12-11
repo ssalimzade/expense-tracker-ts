@@ -9,6 +9,7 @@ import PlannerCalendar from "./PlannerCalendar";
 import RepaymentHints from "./RepaymentHints";
 import PlannerBudgetTable, { PlannerHeading } from "./PlannerBudgetTable";
 import { CalendarArt } from "../HeroArt";
+import { recentAverage } from "../../lib/plannerAverage";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
 
 const SECTIONS = [
@@ -31,18 +32,6 @@ function plannableMonths(count = 6): string[] {
 function prevMonthKey(month: string): string {
   const [y, m] = month.split("-").map(Number);
   return toMonthKey(new Date(y, m - 2, 1));
-}
-
-// Per-category average across all 2026 months that have a saved budget.
-function average2026(all: Record<string, BudgetMap>): BudgetMap {
-  const months = Object.keys(all).filter((m) => m.startsWith("2026-"));
-  if (months.length === 0) return {};
-  const avg: BudgetMap = {};
-  for (const cat of MAIN_CATEGORIES) {
-    const sum = months.reduce((s, m) => s + (all[m][cat] ?? 0), 0);
-    avg[cat] = Math.round(sum / months.length);
-  }
-  return avg;
 }
 
 export default function PlannerTab() {
@@ -79,7 +68,7 @@ export default function PlannerTab() {
     Number(lastMonthKey.slice(5, 7)) - 1,
     1,
   ).toLocaleString("en-GB", { month: "long" });
-  const avg2026 = useMemo(() => average2026(allBudgets), [allBudgets]);
+  const average = useMemo(() => recentAverage(allBudgets, planMonth), [allBudgets, planMonth]);
 
   const persist = (nextDraft: BudgetMap, nextDaysOff: Set<number>) => {
     savePlanner.mutate({ daysOff: [...nextDaysOff], budgets: nextDraft });
@@ -123,7 +112,7 @@ export default function PlannerTab() {
   const sum = (m: BudgetMap) => MAIN_CATEGORIES.reduce((t, c) => t + (m[c] ?? 0), 0);
   const total = sum(draft);
   const lastTotal = sum(lastMonth);
-  const avgTotal = sum(avg2026);
+  const avgTotal = sum(average);
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
@@ -170,7 +159,7 @@ export default function PlannerTab() {
               <p className="mt-1 text-4xl font-extrabold tabular-nums tracking-tight sm:text-5xl">{gbp(total)}</p>
               <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
                 <DeltaChip label={`vs ${lastMonthName}`} diff={total - lastTotal} show={lastTotal > 0} />
-                <DeltaChip label="vs 2026 average" diff={total - avgTotal} show={avgTotal > 0} />
+                <DeltaChip label="vs 12-month average" diff={total - avgTotal} show={avgTotal > 0} />
               </div>
 
               <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
@@ -207,7 +196,7 @@ export default function PlannerTab() {
               draft={draft}
               lastMonth={lastMonth}
               lastMonthName={lastMonthName}
-              avg2026={avg2026}
+              average={average}
               onChange={setCategory}
               onCommit={commitCategory}
             />

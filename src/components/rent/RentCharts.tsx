@@ -1,12 +1,10 @@
 import type { RentData } from "../../types/rent";
-import { gbp0 } from "../../lib/format";
+import { gbp0, toMonthKey } from "../../lib/format";
 import { rentMonthCost } from "../../lib/pots";
 import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
 
-const currentMonth = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-})();
+// Read when asked, not once at load, so a tab left open over New Year moves on.
+const currentMonth = () => toMonthKey(new Date());
 
 /**
  * The Rent header's minimal chart: what each month costs you, rent included —
@@ -15,7 +13,7 @@ const currentMonth = (() => {
 export function BillsHeroChart({ data, months, className }: { data: RentData; months: string[]; className?: string }) {
   const monthTotal = (m: string) => rentMonthCost(data, m);
   // The figure beside the chart is already the average, so name this month instead.
-  const thisMonth = months.includes(currentMonth) ? monthTotal(currentMonth) : 0;
+  const thisMonth = months.includes(currentMonth()) ? monthTotal(currentMonth()) : 0;
   return (
     <div>
       <HeroChartHeader
@@ -33,7 +31,7 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
             title: d.toLocaleString("en-GB", { month: "long", year: "numeric" }),
             value: monthTotal(m),
             // Months still to come are planned, not spent — the fainter bar says so.
-            faded: m > currentMonth,
+            faded: m > currentMonth(),
           };
         })}
       />

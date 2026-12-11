@@ -5,7 +5,8 @@ import { QueryState } from "../common";
 import Hero, { HeroChip } from "../Hero";
 import YearSwitch from "../YearSwitch";
 import type { RentData, RentMatch } from "../../types/rent";
-import { gbp0 } from "../../lib/format";
+import { gbp0, toMonthKey } from "../../lib/format";
+import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { rentIsPaid, rentShare } from "../../lib/rent";
 import RentTable from "./RentTable";
@@ -20,20 +21,17 @@ const SECTIONS = [
   { value: "pots", label: "Pots" },
 ] as const;
 
-const currentMonth = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-})();
-
 interface Props {
   onOpenTransactions?: (match: RentMatch) => void;
 }
 
 export default function RentTab({ onOpenTransactions }: Props) {
-  const query = useRent();
-  const remQuery = useRemuneration();
-  const currentYear = String(new Date().getFullYear());
+  // Read each render, so a tab left open over New Year moves on with it.
+  const currentMonth = toMonthKey(new Date());
+  const currentYear = currentMonth.slice(0, 4);
   const [year, setYear] = useState(currentYear);
+  const query = useRent(year);
+  const remQuery = useRemuneration();
   const section = usePhoneSection("rent-section", SECTIONS);
 
   return (
@@ -43,16 +41,22 @@ export default function RentTab({ onOpenTransactions }: Props) {
         const reconciled = data.reconciled ?? {};
 
         const allMonths = [...new Set([...Object.keys(data.months), ...Object.keys(reconciled)])];
-        const years = [...new Set(allMonths.map((m) => m.slice(0, 4)))].sort();
-        if (years.length === 0) years.push(currentYear);
-        const months = allMonths.filter((m) => m.startsWith(year)).sort();
+        const years = selectableYears(allMonths.map((m) => m.slice(0, 4)));
+        // This year and later show every month, so bills can be set before
+        // they're paid; a past year shows the months it has.
+        const months = [
+          ...new Set([...allMonths.filter((m) => m.startsWith(year)), ...(year >= currentYear ? monthsOfYear(year) : [])]),
+        ].sort();
+        // A year that hasn't started has nothing "so far": its figures are the plan.
+        const planning = isFutureYear(year);
         // Every headline figure reports your share — the bill net of anything a
         // flatmate covers — so the tab answers "what did this cost me".
         const cost = (m: string, k: string) => rentShare(data, m, k);
         const isPaid = (m: string, k: string) => rentIsPaid(data, m, k);
 
-        // Year-to-date only: months up to and including the current month.
-        const ytdMonths = months.filter((m) => m <= currentMonth);
+        // Year-to-date only: months up to and including the current month — or,
+        // for a year still to come, the whole of it.
+        const ytdMonths = planning ? months : months.filter((m) => m <= currentMonth);
 
         // Set-asides count as spent when they go into a pot; whatever a settled
         // pot sends back to savings comes off again in the month it does.
@@ -71,9 +75,10 @@ export default function RentTab({ onOpenTransactions }: Props) {
         const pots = potViews(data, currentMonth);
         const setAside = potsTotal(pots);
         const openPots = pots.filter((p) => !p.closed).length;
-        const activeMonths = ytdMonths.filter((m) =>
+        const monthsSet = ytdMonths.filter((m) =>
           data.items.some((it) => cost(m, it.key) > 0)
-        ).length || 1;
+        ).length;
+        const activeMonths = monthsSet || 1;
 
         // Rent-to-salary % for the current month (rent total / current net monthly).
         const remuneration = remQuery.data ?? [];
@@ -87,8 +92,8 @@ export default function RentTab({ onOpenTransactions }: Props) {
 
             <Hero
               gradient="from-sky-500 via-cyan-600 to-teal-700 dark:from-sky-700 dark:via-cyan-800 dark:to-teal-900"
-              badge={`${year} · year to date`}
-              label="Rent & bills so far"
+              badge={planning ? `${year} · plan` : `${year} · year to date`}
+              label={planning ? "Rent & bills planned" : "Rent & bills so far"}
               value={gbp0(costYtd)}
               decoration={
                 <HouseArt className={IN_COLUMN} />
@@ -101,12 +106,16 @@ export default function RentTab({ onOpenTransactions }: Props) {
               aside={<div className="w-[26rem] xl:w-[32rem]"><BillsHeroChart data={data} months={months} className="h-32" /></div>}
               asideFrom="lg"
               fields={[
-                {
-                  label: "Outstanding",
-                  value: gbp0(outstanding),
-                  sub: outstanding > 0 ? "not yet paid" : "all settled",
-                  warn: outstanding > 0,
-                },
+                // Nothing in a year still to come is due yet, so it counts the
+                // months with bills set instead.
+                planning
+                  ? { label: "Months set", value: `${monthsSet} of 12`, sub: "with bills entered" }
+                  : {
+                      label: "Outstanding",
+                      value: gbp0(outstanding),
+                      sub: outstanding > 0 ? "not yet paid" : "all settled",
+                      warn: outstanding > 0,
+                    },
                 { label: "In bills pots", value: gbp0(setAside), sub: openPots === 1 ? "1 open pot" : `${openPots} open pots` },
                 { label: "Rent to salary", value: `${rentToSalary.toFixed(0)}%`, sub: "this month" },
               ]}

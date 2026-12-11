@@ -289,19 +289,49 @@ const RECONCILE_COLS =
   `extract(month from created)::int AS mo, to_char(created,'YYYY-MM-DD') AS created_date, ` +
   `${CREATED_STRFTIME} AS created_iso`;
 
-export async function reconcileRent(sql: Sql, year: number): Promise<Row> {
+/** Rent rows ("YYYY-MM", inclusive) a reconcile covers. */
+export interface MonthRange {
+  from: string;
+  to: string;
+}
+
+/** A whole calendar year as a range. */
+export const yearRange = (year: number): MonthRange => ({ from: `${year}-01`, to: `${year}-12` });
+
+/**
+ * The rows every view but an old Rent year reads: the last twelve months
+ * through the end of next year. A payment can belong to the row either side
+ * of its month, so a fixed calendar year dropped December's rent (it belongs
+ * to January's row) and, from 1 January, every December match. The window
+ * moves with today instead. It reads about as many months of transactions as
+ * a calendar year did in December — the months ahead have none yet.
+ */
+export function defaultRentRange(now = new Date()): MonthRange {
+  const y = now.getFullYear();
+  return { from: shiftMonth(y, now.getMonth() + 1, -12), to: `${y + 1}-12` };
+}
+
+/**
+ * Bank matches for the rent rows in `range` (or a whole calendar year). A
+ * range, not just a year, so a view near 1 January can ask for the months
+ * either side of it: a January payment can belong to a December row.
+ */
+export async function reconcileRent(sql: Sql, range: number | MonthRange): Promise<Row> {
+  const { from: firstRow, to: lastRow } = typeof range === "number" ? yearRange(range) : range;
   const rules = (await loadRules(sql)) as Rules;
   const allFlags = await loadAllFlags(sql); // month -> flagId -> flag
   const out: Row = {};
-  // Only months that can land inside `year` are worth reading. A row counts
+  // Only months that can land inside the range are worth reading. A row counts
   // towards its own month shifted by the item's offset, and those run from -1
-  // to +1, so December of the year before through January of the year after
+  // to +1, so the month before the first row through the month after the last
   // covers every row that can contribute. Reading the whole history instead
   // meant hashing every transaction ever recorded, in all five tables, to
   // discard almost all of them — which is what put this over the Worker's CPU
   // limit as the history grew.
-  const from = `${year - 1}-12-01`;
-  const until = `${year + 1}-02-01`;
+  const [fy, fm] = firstRow.split("-").map(Number);
+  const [ly, lm] = lastRow.split("-").map(Number);
+  const from = `${shiftMonth(fy, fm, -1)}-01`;
+  const until = `${shiftMonth(ly, lm, 2)}-01`;
 
   // Whether a month holds any override naming a rent item — the only way a row
   // the rules read as something else can be pulled in. Answered once per month.
@@ -359,7 +389,7 @@ export async function reconcileRent(sql: Sql, year: number): Promise<Row> {
       const [itemKey, ruleOffset] = mapping;
       const offset = itemKey === "energy" && txMonth >= ENERGY_SAME_MONTH_FROM ? 0 : ruleOffset;
       const targetMonth = shiftMonth(r.yr, r.mo, offset);
-      if (!targetMonth.startsWith(String(year))) continue;
+      if (targetMonth < firstRow || targetMonth > lastRow) continue;
       const bucket = (out[targetMonth] ??= {});
       const amount = Math.round(Math.abs(rawAmount) * 100) / 100;
       const existing = bucket[itemKey];

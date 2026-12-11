@@ -58,6 +58,8 @@ import {
   updateFlexRepayment,
   repaymentId,
   reconcileRent,
+  defaultRentRange,
+  yearRange,
   requisitionStatus,
 } from "../lib/transactions";
 import {
@@ -303,9 +305,13 @@ app.post("/projections", async (c) => {
 
 // ── Rent ────────────────────────────────────────────────────────────────────
 app.get("/rent", async (c) => {
-  const year = c.req.query("year") ? Number(c.req.query("year")) : new Date().getFullYear();
+  // `year` asks for one calendar year (the Rent tab, for a year older than
+  // the default window); without it, the window every other view shares.
+  const year = c.req.query("year");
+  if (year !== undefined && !/^\d{4}$/.test(year)) return c.json({ detail: "year must be YYYY" }, 400);
+  const range = year === undefined ? defaultRentRange() : yearRange(Number(year));
   const data = await loadRentData(sqlOf(c));
-  data.reconciled = await reconcileRent(sqlOf(c), year);
+  data.reconciled = await reconcileRent(sqlOf(c), range);
   return c.json(data);
 });
 app.post("/rent", async (c) => {

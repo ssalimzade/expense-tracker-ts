@@ -1,7 +1,13 @@
 import { api } from "./client";
 import type { RentData, RentMonthEntry, RentPotSettlement } from "../types/rent";
 
-export const fetchRent = () => api.get<RentData>("/rent");
+/**
+ * Rent items, every month's entries, and bank matches. The matches cover the
+ * last twelve months through the end of next year, unless `year` asks for one
+ * calendar year (an older year on the Rent tab).
+ */
+export const fetchRent = (year?: string) =>
+  api.get<RentData>(year ? `/rent?year=${encodeURIComponent(year)}` : "/rent");
 
 export const saveRentMonth = (month: string, entry: RentMonthEntry) =>
   api.post<RentData>("/rent", { month, entry });
