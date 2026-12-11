@@ -5,12 +5,12 @@ import { recomputeArchive } from "../../api/archive";
 import { Card, QueryState, SectionHeading } from "../common";
 import { gbp0 as gbp, formatMonthLabel } from "../../lib/format";
 import { STATUS } from "../../lib/chart";
-import ChartLegend from "../ChartLegend";
 import { HeroChartHeader, HeroLineChart } from "../HeroCharts";
 import CategoryBreakdownTable, { usedBarColor } from "../dashboard/CategoryBreakdownTable";
 import Hero, { HeroProgress } from "../Hero";
 import YearSwitch from "../YearSwitch";
 import { RewindClockArt, IN_COLUMN } from "../HeroArt";
+import SubcategoryYear from "./SubcategoryYear";
 
 export default function HistoryTab() {
   const monthsQuery = useArchiveMonths();
@@ -162,7 +162,7 @@ export default function HistoryTab() {
           <p className="text-sm text-gray-400">Select a month above.</p>
         ) : (
           <>
-            <OverUnder month={month} rows={rows} />
+            <SubcategoryYear year={month.slice(0, 4)} selectedMonth={month} firstMonth={allMonths[0] ?? month} />
 
             {/* Category table — same style as dashboard budget table */}
             {/* Mirrors the Budget tab's breakdown: title above the card. */}
@@ -219,70 +219,5 @@ export default function HistoryTab() {
         )}
       </QueryState>
     </div>
-  );
-}
-
-/**
- * How far each category landed from its budget, biggest misses first — the one
- * thing the table below doesn't show at a glance.
- */
-function OverUnder({
-  month,
-  rows,
-  className = "",
-}: {
-  month: string;
-  rows: { Category: string; "Budget (£)": number; "Spent (£)": number }[];
-  className?: string;
-}) {
-  const items = rows
-    .filter((r) => r["Budget (£)"] > 0 || r["Spent (£)"] > 0)
-    .map((r) => ({ category: r.Category, diff: r["Budget (£)"] - r["Spent (£)"] }))
-    .sort((a, b) => a.diff - b.diff);
-  const scale = Math.max(1, ...items.map((i) => Math.abs(i.diff)));
-
-  return (
-    <Card className={className}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">
-          Over / under budget — {formatMonthLabel(month)}
-        </h2>
-        <ChartLegend
-          items={[
-            { label: "Under", color: STATUS.underFill },
-            { label: "Over", color: STATUS.overFill },
-          ]}
-        />
-      </div>
-      {items.length === 0 ? (
-        <p className="py-6 text-center text-sm text-gray-400">Nothing budgeted or spent this month.</p>
-      ) : (
-        <ul className="space-y-2.5">
-          {items.map((it) => {
-            const over = it.diff < 0;
-            const width = `${(Math.abs(it.diff) / scale) * 50}%`;
-            return (
-              <li key={it.category} className="grid grid-cols-[5.5rem_minmax(0,1fr)_5.75rem] items-center gap-3 text-sm sm:grid-cols-[9rem_minmax(0,1fr)_7rem]">
-                <span className="truncate text-gray-700 dark:text-gray-300">{it.category}</span>
-                <div className="relative h-2.5 rounded-full bg-gray-100 dark:bg-gray-800">
-                  <span className="absolute inset-y-[-3px] left-1/2 w-px bg-gray-300 dark:bg-gray-600" />
-                  <span
-                    className="absolute inset-y-0 rounded-full"
-                    style={{
-                      width,
-                      backgroundColor: over ? STATUS.overFill : STATUS.underFill,
-                      ...(over ? { left: "50%" } : { right: "50%" }),
-                    }}
-                  />
-                </div>
-                <span className={`text-right text-xs font-semibold tabular-nums ${Math.round(it.diff) === 0 ? "text-gray-400" : over ? STATUS.over : STATUS.under}`}>
-                  {Math.round(it.diff) === 0 ? "on budget" : `${gbp(Math.abs(it.diff))} ${over ? "over" : "under"}`}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Card>
   );
 }

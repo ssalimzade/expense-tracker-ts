@@ -55,7 +55,16 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
                     {due > 0 && (
                       <>
                         {" · "}
-                        <span className="text-[#7d72a3] dark:text-[#b9b0d6]">Flex {gbp(due)}</span>
+                        {/* The one reference you act on: a plan below what Flex will
+                            take that month can't cover it, so it says so. */}
+                        <span
+                          className={due > planned ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"}
+                          title={due > planned ? `Plan is ${gbp(due - planned)} short of the Flex repayments due` : undefined}
+                        >
+                          <span className="sm:hidden">Flex</span>
+                          <span className="max-sm:hidden">Flex due</span> {gbp(due)}
+                          {due > planned && <span className="sr-only"> — plan is short of it</span>}
+                        </span>
                       </>
                     )}
                   </span>

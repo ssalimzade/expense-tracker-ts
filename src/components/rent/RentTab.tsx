@@ -62,8 +62,8 @@ export default function RentTab({ onOpenTransactions }: Props) {
         // for a year still to come, the whole of it.
         const ytdMonths = planning ? months : months.filter((m) => m <= currentMonth);
 
-        // Set-asides count as spent when they go into a pot; whatever a settled
-        // pot sends back to savings comes off again in the month it does.
+        // Each month as the table totals it: set-asides count when they go into
+        // a pot, and a pot's surplus going back to savings doesn't change bills.
         let costYtd = 0;
         let outstanding = 0; // unpaid amounts to date
         for (const m of ytdMonths) {

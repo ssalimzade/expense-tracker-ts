@@ -6,7 +6,7 @@ import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
 
 /**
  * The Rent header's minimal chart: what each month costs you, rent included —
- * trued up for pots, so it adds up to the headline beside it.
+ * the table's Total for each month, so it adds up to the headline beside it.
  */
 export function BillsHeroChart({ data, months, className }: { data: RentData; months: string[]; className?: string }) {
   const current = currentMonthKey();
