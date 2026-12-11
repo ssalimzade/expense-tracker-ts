@@ -1,5 +1,5 @@
 import type { ProjectionView, ProjectionInput, AllocationField } from "../../types/projections";
-import { gbp0 } from "../../lib/format";
+import { gbp0, currentMonthKey } from "../../lib/format";
 import { EarlierMonthsButton, useEarlierMonths } from "../EarlierMonths";
 import { commitOnEnter } from "../../lib/keys";
 import { Card } from "../common";
@@ -8,10 +8,6 @@ import Tooltip from "../Tooltip";
 
 const mo = (m: string) => new Date(`${m}-01`).toLocaleString("en-GB", { month: "long" });
 
-const currentMonth = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-})();
 
 interface Props {
   rows: ProjectionView[];
@@ -22,9 +18,9 @@ interface Props {
 
 const CURRENT_TINT = "bg-[#4d7c8a]/[0.08] dark:bg-[#4d7c8a]/[0.14]";
 
-function monthCellClass(month: string) {
-  const isFuture = month > currentMonth;
-  const isCurrent = month === currentMonth;
+function monthCellClass(month: string, current: string) {
+  const isFuture = month > current;
+  const isCurrent = month === current;
   return [
     "px-1 py-2 text-center",
     isFuture ? "opacity-50" : "",
@@ -55,8 +51,9 @@ interface Line {
 }
 
 export default function ProjectionsTable({ rows, onProjectionField, onNotes, onAllocation }: Props) {
+  const current = currentMonthKey();
   // Phones open with this month and the last couple; anything older is one tap away.
-  const earlierMonths = useEarlierMonths(rows, (r) => r.month, currentMonth);
+  const earlierMonths = useEarlierMonths(rows, (r) => r.month, current);
   const phoneRows = earlierMonths.shown;
 
   const field = (label: string, key: ProjectionInput, pick: (r: ProjectionView) => number): Line => ({
@@ -112,11 +109,11 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
                 <th
                   key={row.month}
                   className={`whitespace-nowrap px-1 py-3 text-center text-[11px] font-semibold uppercase tracking-wide text-gray-600 dark:text-white ${
-                    row.month === currentMonth ? CURRENT_TINT : ""
+                    row.month === current ? CURRENT_TINT : ""
                   }`}
                 >
                   {mo(row.month)}
-                  {row.month === currentMonth && (
+                  {row.month === current && (
                     <span className="mt-0.5 block text-[9px] font-bold tracking-[0.14em] text-[#3b6070] dark:text-[#8fbfcc]">Now</span>
                   )}
                 </th>
@@ -132,7 +129,7 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
                       {line.label}
                     </td>
                     {rows.map((row) => (
-                      <td key={row.month} className={monthCellClass(row.month)}>
+                      <td key={row.month} className={monthCellClass(row.month, current)}>
                         <MoneyInput value={line.value(row)} onCommit={(n) => line.commit(row.month, n)} allowNegative className="!w-[4.5rem] !px-1" />
                       </td>
                     ))}
@@ -148,7 +145,7 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
               {rows.map((row) => (
                 <td
                   key={row.month}
-                  className={`${monthCellClass(row.month)} !py-3 font-bold tabular-nums whitespace-nowrap ${
+                  className={`${monthCellClass(row.month, current)} !py-3 font-bold tabular-nums whitespace-nowrap ${
                     row.buffer < 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"
                   }`}
                 >
@@ -162,7 +159,7 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
                 Notes
               </td>
               {rows.map((row) => (
-                <td key={row.month} className={monthCellClass(row.month)}>
+                <td key={row.month} className={monthCellClass(row.month, current)}>
                   <Tooltip label={row.notes} className="block">
                     <input
                       defaultValue={row.notes}
@@ -198,13 +195,13 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
           return (
             <li
               key={row.month}
-              className={`rounded-2xl bg-white p-3.5 ring-1 dark:bg-gray-900 ${row.month > currentMonth ? "opacity-60" : ""} ${
-                row.month === currentMonth ? "ring-[#4d7c8a]/70" : "ring-gray-100 dark:ring-gray-800"
+              className={`rounded-2xl bg-white p-3.5 ring-1 dark:bg-gray-900 ${row.month > current ? "opacity-60" : ""} ${
+                row.month === current ? "ring-[#4d7c8a]/70" : "ring-gray-100 dark:ring-gray-800"
               }`}
             >
               <div className="flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-100">
                 {mo(row.month)}
-                {row.month === currentMonth && (
+                {row.month === current && (
                   <span className="rounded-full bg-[#4d7c8a]/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-[#3b6070] dark:text-[#8fbfcc]">
                     Now
                   </span>

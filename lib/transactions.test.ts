@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reconcileRent } from "./transactions";
+import { defaultRentRange, reconcileRent, rentRangesForYear } from "./transactions";
 import { makeTransactionId } from "./hash";
 import { fakeSql, type TxFixture } from "./testSql";
 
@@ -291,5 +291,53 @@ describe("per-row overrides", () => {
       one_time_flags: await flagsFor("2026-03", [[tx, { subcategory: "Groceries" }]]),
     };
     expect(await run([tx], 2026, config)).toEqual({});
+  });
+});
+
+describe("month ranges", () => {
+  it("keeps December's rent, which belongs to January's row, and December's own rows", async () => {
+    // Rent counts a month ahead and water in its own month, so these land
+    // either side of the boundary.
+    const txs = [
+      monzo(at("2026-12-01"), "rent", -1900), // → 2027-01
+      monzo(at("2027-01-03"), "THAMES WATER", -45), // → 2027-01
+      monzo(at("2026-11-30"), "rent", -1900), // → 2026-12
+    ];
+    const out = await reconcileRent(fakeSql({ transactions: txs }), defaultRentRange(new Date(2026, 11, 11)));
+    expect(Object.keys(out).sort()).toEqual(["2026-12", "2027-01"]);
+    expect(out["2027-01"].flat).toMatchObject({ date: "2026-12-01" });
+    expect(out["2027-01"].water).toMatchObject({ amount: 45 });
+    expect(out["2026-12"].flat).toMatchObject({ date: "2026-11-30" });
+  });
+
+  it("a calendar year drops the rows either side of it, as before", async () => {
+    const txs = [monzo(at("2026-12-01"), "rent", -1900)]; // → 2027-01
+    expect(await run(txs, 2026)).toEqual({});
+    expect(Object.keys(await run(txs, 2027))).toEqual(["2027-01"]);
+  });
+
+  it("the default window runs from twelve months back to the end of next year", () => {
+    expect(defaultRentRange(new Date(2026, 11, 11))).toEqual({ from: "2025-12", to: "2027-12" });
+    expect(defaultRentRange(new Date(2027, 0, 2))).toEqual({ from: "2026-01", to: "2028-12" });
+  });
+});
+
+describe("rentRangesForYear", () => {
+  const dec = new Date(2026, 11, 11);
+  it("is the default window for this year and next", () => {
+    expect(rentRangesForYear(2026, dec)).toEqual([defaultRentRange(dec)]);
+    expect(rentRangesForYear(2027, dec)).toEqual([defaultRentRange(dec)]);
+  });
+
+  it("stretches back over last year, which touches today's window", () => {
+    expect(rentRangesForYear(2025, dec)).toEqual([{ from: "2025-01", to: "2027-12" }]);
+  });
+
+  it("reads an older year on its own, plus today's window for the pots", () => {
+    expect(rentRangesForYear(2023, dec)).toEqual([{ from: "2023-01", to: "2023-12" }, defaultRentRange(dec)]);
+  });
+
+  it("refuses a year past next year", () => {
+    expect(rentRangesForYear(2028, dec)).toBeNull();
   });
 });

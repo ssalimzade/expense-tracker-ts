@@ -9,20 +9,20 @@ interface Props {
   lastMonth: BudgetMap;
   /** Full previous-month name, e.g. "September". */
   lastMonthName: string;
-  /** 2026 per-category average, for reference. */
-  avg2026: BudgetMap;
+  /** Per-category average of the last 12 months' budgets, for reference. */
+  average: BudgetMap;
   onChange: (category: string, value: number) => void;
   onCommit: (category: string, value: number) => void;
 }
 
 /**
- * One line per category: the plan as a bar, with ticks where the 2026 average
+ * One line per category: the plan as a bar, with ticks where the 12-month average
  * and last month sit, so a figure that's out of line stands out before it's typed.
  */
-export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, avg2026, onChange, onCommit }: Props) {
+export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, average, onChange, onCommit }: Props) {
   const scale = Math.max(
     1,
-    ...MAIN_CATEGORIES.flatMap((c) => [draft[c] ?? 0, lastMonth[c] ?? 0, avg2026[c] ?? 0]),
+    ...MAIN_CATEGORIES.flatMap((c) => [draft[c] ?? 0, lastMonth[c] ?? 0, average[c] ?? 0]),
   );
   const pct = (v: number) => `${Math.min(100, (v / scale) * 100)}%`;
 
@@ -33,7 +33,7 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
       <ul className="flex h-full flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800">
         {MAIN_CATEGORIES.map((cat) => {
           const planned = draft[cat] ?? 0;
-          const avg = avg2026[cat] ?? 0;
+          const avg = average[cat] ?? 0;
           const last = lastMonth[cat] ?? 0;
           return (
             <li key={cat} className="flex flex-1 items-center gap-3 border-b border-gray-50 px-4 py-3 last:border-0 dark:border-gray-800/60 sm:gap-4 sm:px-5">
@@ -77,7 +77,7 @@ export function PlannerHeading({ lastMonthName }: { lastMonthName: string }) {
           <span className="h-2 w-4 rounded-full bg-gradient-to-r from-[#8ea3c7] to-[#5a6f95]" /> Plan
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-0.5 rounded bg-gray-400" /> 2026 average
+          <span className="h-3 w-0.5 rounded bg-gray-400" /> 12-month average
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-3 w-0.5 rounded bg-[#c8b58f]" /> {lastMonthName}

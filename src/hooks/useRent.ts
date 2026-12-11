@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchRent, saveRentItem, saveRentMonth, saveRentPot } from "../api/rent";
 import type { RentData, RentMonthEntry, RentPotSettlement, RentReconciled } from "../types/rent";
 
@@ -26,11 +26,20 @@ function applyUnlinked(data: RentData): RentData {
   return next ? { ...data, reconciled: next, unlinked_matches: removed } : data;
 }
 
-export function useRent() {
+/**
+ * Rent items, every month's entries, and bank matches — for the last twelve
+ * months through the end of next year, or with `year` (the Rent tab) that
+ * window stretched to cover the year. The server alone decides what a window
+ * covers; mutations invalidate every `["rent", …]` entry.
+ */
+export function useRent(year?: string) {
   return useQuery({
-    queryKey: ["rent"],
-    queryFn: fetchRent,
+    queryKey: year ? ["rent", year] : ["rent"],
+    queryFn: () => fetchRent(year),
     select: applyUnlinked,
+    // Switching year keeps the last one on screen (the Rent tab fades it)
+    // instead of blanking the tab, year switch and all.
+    placeholderData: year ? keepPreviousData : undefined,
   });
 }
 

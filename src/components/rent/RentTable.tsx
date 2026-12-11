@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useSaveRentMonth } from "../../hooks/useRent";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import type { RentData, RentItemDef, RentLineItem, RentMonthEntry, RentMatch } from "../../types/rent";
-import { gbp0 } from "../../lib/format";
+import { gbp0, currentMonthKey } from "../../lib/format";
 import { EarlierMonthsButton, useEarlierMonths } from "../EarlierMonths";
 import { goesToPot, potViews } from "../../lib/pots";
 import {
@@ -24,10 +24,6 @@ const mo = (m: string) => new Date(`${m}-01`).toLocaleString("en-GB", { month: "
 const matchDay = (d: string) =>
   new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-const currentMonth = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-})();
 
 // Reading order for the mobile card: the housing bills, then the water group
 // (matching how the user thinks about them). The two columns are filled from
@@ -386,6 +382,7 @@ interface Props {
 }
 
 export default function RentTable({ data, months, onOpenMatch }: Props) {
+  const current = currentMonthKey();
   const save = useSaveRentMonth();
   const items = data.items;
 
@@ -395,7 +392,7 @@ export default function RentTable({ data, months, onOpenMatch }: Props) {
   // A settled pot with nothing left in it stops appearing for later months — the
   // months it actually funded keep showing it, so history reads unchanged.
   const settledAt = new Map(
-    potViews(data, months[months.length - 1] ?? currentMonth)
+    potViews(data, months[months.length - 1] ?? current)
       .filter((p) => p.lastSettled)
       .map((p) => [p.key, p.lastSettled as string]),
   );
@@ -488,7 +485,7 @@ export default function RentTable({ data, months, onOpenMatch }: Props) {
   const [pop, setPop] = useState<Pop | null>(null);
 
   // The table opens with this month and the last couple; anything older is one tap away.
-  const earlierMonths = useEarlierMonths(months, (m) => m, currentMonth);
+  const earlierMonths = useEarlierMonths(months, (m) => m, current);
   const shownMonths = earlierMonths.shown;
   // A column is dropped when it is blank for every month on screen — so a pot
   // settled back in July disappears from the recent months and comes back
@@ -716,8 +713,8 @@ export default function RentTable({ data, months, onOpenMatch }: Props) {
           </thead>
           <tbody className="divide-y divide-gray-50 dark:divide-gray-800/60">
             {shownMonths.map((month) => {
-              const isFuture = month > currentMonth;
-              const isCurrent = month === currentMonth;
+              const isFuture = month > current;
+              const isCurrent = month === current;
               const total = monthTotal(month);
               const paid = monthPaid(month);
               const fullyPaid = total > 0 && paid >= total - 0.001;
@@ -778,7 +775,7 @@ export default function RentTable({ data, months, onOpenMatch }: Props) {
                     <div className="font-bold tabular-nums text-gray-900 dark:text-white">{gbp0(total)}</div>
                     <div className="mt-1 flex items-center justify-end gap-2">
                       <span className={`text-[11px] font-medium tabular-nums ${fullyPaid ? "text-[#4f9a7c] dark:text-[#7cc4a5]" : "text-gray-400"}`}>
-                        {fullyPaid ? "paid" : `${gbp0(total - paid)} left`}
+                        {fullyPaid ? "paid" : total > 0 ? `${gbp0(total - paid)} left` : "not set"}
                       </span>
                       <span className="h-1 w-12 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
                         <span className="block h-full rounded-full bg-[#5fa88a]" style={{ width: `${paidPct}%` }} />
@@ -795,8 +792,8 @@ export default function RentTable({ data, months, onOpenMatch }: Props) {
       {/* Mobile cards */}
       <ul className="divide-y divide-gray-50 dark:divide-gray-800/60 md:hidden">
         {shownMonths.map((month) => {
-          const isFuture = month > currentMonth;
-          const isCurrent = month === currentMonth;
+          const isFuture = month > current;
+          const isCurrent = month === current;
           const total = monthTotal(month);
           const paid = monthPaid(month);
           const fullyPaid = total > 0 && paid >= total - 0.001;
@@ -809,7 +806,7 @@ export default function RentTable({ data, months, onOpenMatch }: Props) {
                 <span className="font-semibold text-gray-700 dark:text-gray-300">{mo(month)}</span>
                 <span className="flex items-baseline gap-2 pr-1">
                   <span className={`text-[11px] font-medium ${fullyPaid ? "text-[#4f9a7c] dark:text-[#7cc4a5]" : "text-gray-400"}`}>
-                    {fullyPaid ? "paid" : `${gbp0(total - paid)} left`}
+                    {fullyPaid ? "paid" : total > 0 ? `${gbp0(total - paid)} left` : "not set"}
                   </span>
                   <span className="font-bold tabular-nums text-gray-800 dark:text-gray-100">{gbp0(total)}</span>
                 </span>

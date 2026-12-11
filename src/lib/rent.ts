@@ -55,3 +55,43 @@ export const rentItemStarted = (item: Pick<RentItemDef, "since">, month: string)
 /** Effective paid = ticked by hand, or a matching transaction exists. */
 export const rentIsPaid = (data: RentData, month: string, key: string): boolean =>
   rentCell(data, month, key).paid || !!rentMatch(data, month, key);
+
+/** A month's allocations added up — what Projections reads as its Rent row. */
+export const rentAllocated = (data: RentData, month: string): number => {
+  const entry = data.months?.[month];
+  if (!entry) return 0;
+  return data.items.reduce((sum, it) => sum + (entry[it.key]?.amount ?? 0), 0);
+};
+
+/**
+ * The last month with the rent itself set, and what all its bills came to.
+ * Months after it (next year, before it's filled in) are taken to cost the
+ * same — Projections plans on that, and the Rent tab says so rather than
+ * showing a bare £0. Keyed on the rent rather than any bill, so a month with
+ * only water entered doesn't set the figure for the rest of the year.
+ */
+export function lastAllocatedMonth(data: RentData): { month: string; total: number } | undefined {
+  const month = Object.keys(data.months ?? {})
+    .filter((m) => (data.months[m]?.flat?.amount ?? 0) > 0)
+    .sort()
+    .pop();
+  return month ? { month, total: rentAllocated(data, month) } : undefined;
+}
+
+/**
+ * What Projections plans a month's rent & bills at. Up to the last month with
+ * the rent set, that's the month's own allocations. After it, each bill is
+ * the month's own figure where one is entered, else the last such month's —
+ * so a council-tax rise typed in for April counts, and nothing reads £0 just
+ * because next year isn't filled in yet.
+ */
+export function projectedAllocation(data: RentData, month: string): number {
+  const last = lastAllocatedMonth(data);
+  if (!last || month <= last.month) return rentAllocated(data, month);
+  const own = data.months?.[month] ?? {};
+  const prev = data.months[last.month] ?? {};
+  return data.items.reduce((sum, it) => {
+    const mine = own[it.key]?.amount ?? 0;
+    return sum + (mine > 0 ? mine : prev[it.key]?.amount ?? 0);
+  }, 0);
+}

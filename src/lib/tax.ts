@@ -4,6 +4,13 @@
 // Inputs: base annual salary, an optional pay rise, and Vitality / Pension
 // toggles (both modelled exactly as in the sheet).
 
+/**
+ * The tax year the bands below are for, shown beside the calculator. The
+ * thresholds have been frozen for years, so they hold for this year too;
+ * change it with the bands, not on its own.
+ */
+export const TAX_YEAR = "2026/27";
+
 const PERSONAL_ALLOWANCE = 12571; // sheet uses 12,570 + 1
 const BASIC_LIMIT = 50270;
 const HIGHER_START = 50271;

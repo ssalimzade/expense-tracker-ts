@@ -11,8 +11,10 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import { deriveView } from "../../types/projections";
 import type { ProjectionRow, ProjectionView, ProjectionInput, AllocationField } from "../../types/projections";
 import type { SavingsRow } from "../../types/savings";
-import { gbp0 } from "../../lib/format";
+import { gbp0, currentMonthKey } from "../../lib/format";
 import { currentNetMonthly } from "../../lib/remuneration";
+import { projectedAllocation } from "../../lib/rent";
+import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
 import ProjectionsTable from "./ProjectionsTable";
 import PaydayPlan from "./PaydayPlan";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
@@ -26,19 +28,13 @@ const SECTIONS = [
   { value: "payday", label: "Payday" },
 ] as const;
 
-const currentMonth = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-})();
-
-const monthsOfYear = (year: string) =>
-  Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
 
 // Only link the Monthly row to the Planner once the plan is substantially filled
 // in — at least this fraction of the main categories must have a budget set.
 const PLANNER_FILL_THRESHOLD = 0.8;
 
 export default function ProjectionsTab() {
+  const current = currentMonthKey();
   const projQuery = useProjections();
   const savingsQuery = useSavings();
   const remQuery = useRemuneration();
@@ -47,8 +43,7 @@ export default function ProjectionsTab() {
   const saveProj = useSaveProjectionRow();
   const saveSavings = useSaveSavingsRow();
 
-  const currentYear = String(new Date().getFullYear());
-  const [year, setYear] = useState(currentYear);
+  const [year, setYear] = useState(() => String(new Date().getFullYear()));
   const section = usePhoneSection("projections-section", SECTIONS, true);
 
   const loading =
@@ -69,11 +64,10 @@ export default function ProjectionsTab() {
 
         const projByMonth = new Map(projections.map((p) => [p.month, p]));
         const savByMonth = new Map(savings.map((s) => [s.start_date.slice(0, 7), s]));
-        const rentTotal = (month: string) => {
-          const entry = rent.months[month];
-          if (!entry) return 0;
-          return rent.items.reduce((sum, it) => sum + (entry[it.key]?.amount ?? 0), 0);
-        };
+        // Past the last month with the rent set (next year, before it's filled
+        // in), each bill carries on at its last figure, the way salary carries on
+        // at today's pay — rather than £0, which would overstate every buffer.
+        const rentFor = (month: string) => projectedAllocation(rent, month);
         // Planner budget total for a month, but only once the plan is mostly filled
         // in (≥ PLANNER_FILL_THRESHOLD of categories budgeted); otherwise 0 so the
         // Monthly row falls back to its own stored value.
@@ -86,18 +80,18 @@ export default function ProjectionsTab() {
         };
 
         // Year tabs come from the projection/rent data only (not Savings, which
-        // has older years that aren't relevant to the plan).
-        const years = [...new Set([
+        // has older years that aren't relevant to the plan), plus this year and
+        // next so the coming year can be planned before anything is in it.
+        const years = selectableYears([
           ...projections.map((p) => p.month.slice(0, 4)),
           ...Object.keys(rent.months).map((m) => m.slice(0, 4)),
-          currentYear,
-        ])].sort();
+        ]);
 
         const rows: ProjectionView[] = monthsOfYear(year).map((month) => {
           const p = projByMonth.get(month);
           const s = savByMonth.get(month);
           // Rent pulls from the Rent tab, but a stored housing_costs override wins.
-          const rent = p && p.housing_costs > 0 ? p.housing_costs : rentTotal(month);
+          const rent = p && p.housing_costs > 0 ? p.housing_costs : rentFor(month);
           // Monthly pulls from the Planner total, but a stored monthly_costs override wins.
           const monthly_costs = p && p.monthly_costs > 0 ? p.monthly_costs : plannerMonthlyTotal(month);
           return deriveView({
@@ -156,7 +150,9 @@ export default function ProjectionsTab() {
         };
 
         // ---- stats (elapsed months only) ---------------------------------
-        const elapsed = rows.filter((r) => r.month <= currentMonth);
+        // A year that hasn't started has nothing elapsed: its figures are the plan.
+        const planning = isFutureYear(year);
+        const elapsed = planning ? rows : rows.filter((r) => r.month <= current);
         const n = elapsed.length || 1;
         const sum = (pick: (r: ProjectionView) => number) => elapsed.reduce((acc, r) => acc + pick(r), 0);
         const avgSalary = sum((r) => r.salary) / n; // base salary only, excludes bonus
@@ -171,7 +167,7 @@ export default function ProjectionsTab() {
 
         // What's left of each month's income once costs are paid.
         const leftAfterCosts = rows.map((r) => r.salary + r.bonus + r.other_pl - r.totalCosts);
-        const elapsedLeft = leftAfterCosts.filter((_, i) => rows[i].month <= currentMonth);
+        const elapsedLeft = planning ? leftAfterCosts : leftAfterCosts.filter((_, i) => rows[i].month <= current);
         const avgLeft = elapsedLeft.length ? elapsedLeft.reduce((a, b) => a + b, 0) / elapsedLeft.length : 0;
         const leftoverChart = (className: string) => (
           <div>
@@ -189,7 +185,7 @@ export default function ProjectionsTab() {
                   label: d.toLocaleString("en-GB", { month: "long" }),
                   title: d.toLocaleString("en-GB", { month: "long", year: "numeric" }),
                   value: leftAfterCosts[i],
-                  faded: r.month > currentMonth,
+                  faded: r.month > current,
                 };
               })}
             />
@@ -201,15 +197,17 @@ export default function ProjectionsTab() {
 
             <Hero
               gradient="from-[#4d7c8a] via-[#3b6070] to-[#243c47]"
-              badge={`${year} · ${elapsed.length} month${elapsed.length === 1 ? "" : "s"} so far`}
-              label="Money in this year"
+              badge={planning ? `${year} · plan` : `${year} · ${elapsed.length} month${elapsed.length === 1 ? "" : "s"} so far`}
+              label={planning ? "Money in planned" : "Money in this year"}
               value={gbp0(totalIn)}
               decoration={
                 <TrendArt className={IN_COLUMN} />
               }
               under={
                 <HeroChip>
-                  {gbp0(totalCosts)} of it spent — {Math.round(costRate * 100)}% of everything that came in
+                  {planning
+                    ? `${gbp0(totalCosts)} of it to spend — ${Math.round(costRate * 100)}% of everything coming in`
+                    : `${gbp0(totalCosts)} of it spent — ${Math.round(costRate * 100)}% of everything that came in`}
                 </HeroChip>
               }
               aside={<div className="w-[26rem] xl:w-[32rem]">{leftoverChart("h-32")}</div>}
@@ -217,7 +215,7 @@ export default function ProjectionsTab() {
               fields={[
                 { label: "Average salary", value: gbp0(avgSalary), sub: "a month, before bonus" },
                 { label: "Average costs", value: gbp0(avgCosts), sub: `${Math.round((avgCosts / (avgSalary || 1)) * 100)}% of salary` },
-                { label: "Buffer so far", value: gbp0(leftover), sub: "left after everything", warn: leftover < 0 },
+                { label: planning ? "Buffer planned" : "Buffer so far", value: gbp0(leftover), sub: "left after everything", warn: leftover < 0 },
               ]}
             >
               <div className="mt-6 border-t border-dashed border-white/25 pt-5 lg:hidden">{leftoverChart("h-24")}</div>
