@@ -19,7 +19,15 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
     <div>
       <HeroChartHeader
         title="Rent & bills each month"
-        note={empty ? "nothing set yet" : thisMonth > 0 ? `${gbp0(thisMonth)} this month` : undefined}
+        note={
+          empty
+            ? "nothing set yet"
+            : thisMonth > 0
+              ? `${gbp0(thisMonth)} this month`
+              : months[0] > current
+                ? `${gbp0(monthTotal(months[0]))} from ${new Date(`${months[0]}-01`).toLocaleString("en-GB", { month: "long" })}`
+                : undefined
+        }
       />
       {!empty && <HeroBarChart
         className={className}

@@ -203,12 +203,23 @@ export function potPending(data: RentData, key: string, month: string): number {
 
 /**
  * What a month's bills cost you: your share of every item — the table's Total
- * for that month. Pots don't change it: a set-aside counts the month it goes
- * in, and whatever a settled pot sends back is savings' business, not a
- * cheaper month of bills.
+ * for that month. A pot's surplus going back to savings (or a shortfall it
+ * covered) doesn't change it: that's savings' business, not a cheaper month
+ * of bills.
+ *
+ * One correction stays. A pot attached to a bill (Water) has its set-asides in
+ * the months they went in *and* the bill itself on the month it was paid out,
+ * so the set-aside money the pot put towards it (`bill + diff`) comes off that
+ * month — or the bill would count twice.
  */
-export const rentMonthCost = (data: RentData, month: string) =>
-  (data.items ?? []).reduce((sum, it) => sum + rentShare(data, month, it.key), 0);
+export function rentMonthCost(data: RentData, month: string): number {
+  const shares = (data.items ?? []).reduce((sum, it) => sum + rentShare(data, month, it.key), 0);
+  const attached = new Set((data.items ?? []).filter((it) => it.pot_default === false).map((it) => it.key));
+  const fromPots = settlementsIn(data, month)
+    .filter((s) => attached.has(s.key))
+    .reduce((sum, s) => sum + s.bill + s.diff, 0);
+  return cents(shares - fromPots);
+}
 
 /**
  * Bills paid from a pot in `month`, as Diff-in-bills rows: what the pot put

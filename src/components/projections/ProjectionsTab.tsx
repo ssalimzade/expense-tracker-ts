@@ -16,6 +16,8 @@ import { currentNetMonthly } from "../../lib/remuneration";
 import { projectedAllocation } from "../../lib/rent";
 import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
 import { savingsMonthDates } from "../../lib/savingsYear";
+import { recentAverage } from "../../lib/plannerAverage";
+import { addMonths } from "../../lib/savingsGoal";
 import ProjectionsTable from "./ProjectionsTable";
 import PaydayPlan from "./PaydayPlan";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
@@ -72,6 +74,14 @@ export default function ProjectionsTab() {
         // Planner budget total for a month, but only once the plan is mostly filled
         // in (≥ PLANNER_FILL_THRESHOLD of categories budgeted); otherwise 0 so the
         // Monthly row falls back to its own stored value.
+        // The last twelve months' planned spending, per month — what a month
+        // with no plan yet is taken to cost.
+        const averageMonthly = Object.values(
+          recentAverage(
+            Object.fromEntries(Object.entries(planner).map(([m, v]) => [m, v?.budgets ?? {}])),
+            addMonths(current, 1),
+          ),
+        ).reduce((sum, v) => sum + (v ?? 0), 0);
         const plannerMonthlyTotal = (month: string) => {
           const budgets = planner[month]?.budgets;
           if (!budgets) return 0;
@@ -93,8 +103,11 @@ export default function ProjectionsTab() {
           const s = savByMonth.get(month);
           // Rent pulls from the Rent tab, but a stored housing_costs override wins.
           const rent = p && p.housing_costs > 0 ? p.housing_costs : rentFor(month);
-          // Monthly pulls from the Planner total, but a stored monthly_costs override wins.
-          const monthly_costs = p && p.monthly_costs > 0 ? p.monthly_costs : plannerMonthlyTotal(month);
+          // Monthly pulls from the Planner total, but a stored monthly_costs override
+          // wins. A month still to come with neither plans on the recent average,
+          // the way rent and salary carry on — £0 would overstate its buffer.
+          const planned = p && p.monthly_costs > 0 ? p.monthly_costs : plannerMonthlyTotal(month);
+          const monthly_costs = planned > 0 || month <= current ? planned : averageMonthly;
           return deriveView({
             month,
             salary: p && p.salary > 0 ? p.salary : currentNetPm,
@@ -206,7 +219,7 @@ export default function ProjectionsTab() {
               under={
                 <HeroChip>
                   {planning
-                    ? `${gbp0(totalCosts)} of it to spend — ${Math.round(costRate * 100)}% of everything coming in`
+                    ? `${gbp0(totalCosts)} of it on costs`
                     : `${gbp0(totalCosts)} of it spent — ${Math.round(costRate * 100)}% of everything that came in`}
                 </HeroChip>
               }

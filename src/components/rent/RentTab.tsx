@@ -130,7 +130,7 @@ export default function RentTab({ onOpenTransactions }: Props) {
                         warn: outstanding > 0,
                       },
                   { label: "In bills pots", value: gbp0(setAside), sub: openPots === 1 ? "1 open pot" : `${openPots} open pots` },
-                  { label: "Rent to salary", value: `${rentToSalary.toFixed(0)}%`, sub: planning ? "now" : "this month" },
+                  { label: "Rent to salary", value: `${rentToSalary.toFixed(0)}%`, sub: planning ? "at today's salary" : "this month" },
                 ]}
               >
                 {/* Phones get the same chart, under the figures rather than beside them. */}

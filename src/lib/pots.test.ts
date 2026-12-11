@@ -533,6 +533,22 @@ describe("review fixes", () => {
     ]);
   });
 
+  it("does not count a bill twice for a pot attached to it", () => {
+    // Water: 40 set aside in Jan and Feb, the 70 bill paid out (and recorded) in Mar,
+    // and the pot settled against it: 10 back to savings.
+    const data: RentData = {
+      items: [{ key: "water", label: "Water", saved: true, pot_default: false }],
+      months: {
+        "2026-01": { water: { amount: 40, paid: true, to_pot: true } },
+        "2026-02": { water: { amount: 40, paid: true, to_pot: true } },
+        "2026-03": { water: { amount: 70, paid: true } },
+      },
+      pots: { water: { settlements: [{ month: "2026-03", bill: 70, diff: 10 }] } },
+    };
+    const year = ["2026-01", "2026-02", "2026-03"].reduce((sum, m) => sum + rentMonthCost(data, m), 0);
+    expect(year).toBe(70); // the bill, once
+  });
+
   it("keeps a detached pot's history in the figures", () => {
     const data = build({ "2026-01": paid(50) }, [{ month: "2026-01", bill: 30, diff: 20 }]);
     data.items = data.items.map((it) => (it.key === POT ? { ...it, saved: false } : it));

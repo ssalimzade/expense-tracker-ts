@@ -221,9 +221,10 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
                   {field("Other P/L", row.other_pl, (n) => onProjectionField(row.month, "other_pl", n))}
                 </div>
               </div>
-              <div className="mt-2 flex items-center justify-between border-t border-gray-100 pt-2 dark:border-gray-800">
+              {/* The figure sits right after its label, not at the card's far edge. */}
+              <div className="mt-2 flex items-baseline gap-2 border-t border-gray-100 pt-2 dark:border-gray-800">
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">Buffer</span>
-                <span className={`pr-1 text-base font-bold tabular-nums ${row.buffer < 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                <span className={`text-base font-bold tabular-nums ${row.buffer < 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                   {gbp0(row.buffer)}
                 </span>
               </div>

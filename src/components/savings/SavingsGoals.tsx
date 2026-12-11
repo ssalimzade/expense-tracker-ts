@@ -556,9 +556,10 @@ export function HeroGoal({
       {/* Phones and tablets: bar underneath. */}
       <div className="mt-2.5 lg:hidden">
         <HeroProgress pct={pct} />
-        <div className="mt-1.5 flex justify-between gap-3 text-[11px] text-white/70">
-          {amounts}
-          <span className="min-w-0 truncate text-right">
+        {/* Stacked, so neither the amounts nor the outlook has to wrap or cut off. */}
+        <div className="mt-1.5 flex flex-col gap-0.5 text-[11px] text-white/70">
+          <span className="whitespace-nowrap">{amounts}</span>
+          <span className="min-w-0">
             <span className="font-semibold text-white">{headline}</span> {subLine}
           </span>
         </div>

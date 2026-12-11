@@ -38,6 +38,9 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
           const avg = average[cat] ?? 0;
           const last = lastMonth[cat] ?? 0;
           const due = flex[cat] ?? 0;
+          // Compared in whole pounds, as shown: a plan of £285 against £285.40
+          // due isn't flagged as short when both read £285.
+          const short = Math.round(due) > Math.round(planned);
           return (
             <li key={cat} className="flex flex-1 items-center gap-3 border-b border-gray-50 px-4 py-3 last:border-0 dark:border-gray-800/60 sm:gap-4 sm:px-5">
               <div className="min-w-0 flex-1">
@@ -58,12 +61,12 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
                         {/* The one reference you act on: a plan below what Flex will
                             take that month can't cover it, so it says so. */}
                         <span
-                          className={due > planned ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"}
-                          title={due > planned ? `Plan is ${gbp(due - planned)} short of the Flex repayments due` : undefined}
+                          className={short ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"}
+                          title={short ? `Plan is ${gbp(due - planned)} short of the Flex repayments due` : undefined}
                         >
                           <span className="sm:hidden">Flex</span>
                           <span className="max-sm:hidden">Flex due</span> {gbp(due)}
-                          {due > planned && <span className="sr-only"> — plan is short of it</span>}
+                          {short && <span className="sr-only"> — plan is short of it</span>}
                         </span>
                       </>
                     )}
