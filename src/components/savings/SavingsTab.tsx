@@ -3,9 +3,9 @@ import { useSavings, useSavingsGoals } from "../../hooks/useSavings";
 import { QueryState } from "../common";
 import SavingsTable from "./SavingsTable";
 import { HeroChartHeader, HeroLineChart } from "../HeroCharts";
-import { gbp0, toMonthKey } from "../../lib/format";
+import { gbp0, currentMonthKey } from "../../lib/format";
 import { isFutureYear, selectableYears } from "../../lib/years";
-import { savingsYearRows, tracksInvestments } from "../../lib/savingsYear";
+import { isBlankRow, savingsYearRows, tracksInvestments } from "../../lib/savingsYear";
 import YearSwitch from "../YearSwitch";
 import { balanceNow } from "../../lib/savingsGoal";
 import type { SavingsRow } from "../../types/savings";
@@ -18,8 +18,6 @@ const SECTIONS = [
   { value: "goal", label: "Goals" },
 ] as const;
 
-// Read when asked, not once at load, so a tab left open over New Year moves on.
-const currentKey = () => toMonthKey(new Date());
 
 const monthName = (iso: string) => new Date(iso).toLocaleString("en-GB", { month: "long" });
 
@@ -32,14 +30,14 @@ export default function SavingsTab() {
   const years = selectableYears(allRows.map((r) => r.start_date.slice(0, 4)));
   // This year and next show every month, blank where nothing is saved yet.
   const rows = savingsYearRows(allRows, year, currentYear);
-  const showInvestments = tracksInvestments(allRows, year);
+  const showInvestments = tracksInvestments(allRows, year, currentYear);
   // Months and goals are each a full page of their own, so they switch at every width.
   const section = usePhoneSection("savings-section", SECTIONS, true);
   const goals = useSavingsGoals().data ?? [];
   const [goalId, selectGoal] = useSelectedGoal();
   const goal = goals.find((g) => g.id === goalId) ?? goals[0];
   // Worked out each render, the same way the planner does, so the two agree.
-  const thisMonth = toMonthKey(new Date());
+  const thisMonth = currentMonthKey();
 
   // The planner may be the hidden section, so show it before scrolling to it.
   const openGoal = () => {
@@ -109,10 +107,12 @@ function VaultHero({
   /** The goal strip along the bottom, once a goal is set. */
   goal?: ReactNode;
 }) {
+  const current = currentMonthKey();
   // Year stats only count months that have actually happened — or, for a
   // year still to come, the whole plan.
   const planning = isFutureYear(year);
-  const elapsed = planning ? rows : rows.filter((r) => r.start_date.slice(0, 7) <= currentKey());
+  // Blank months (nothing saved) don't count as having happened.
+  const elapsed = planning ? rows : rows.filter((r) => !isBlankRow(r) && r.start_date.slice(0, 7) <= current);
   const latest = elapsed[elapsed.length - 1];
   const sum = (k: "savings" | "investments" | "home_contributions") => elapsed.reduce((s, r) => s + (r[k] ?? 0), 0);
   const totalSaved = sum("savings");
@@ -142,8 +142,8 @@ function VaultHero({
           return {
             label: monthName(r.start_date),
             title: `${monthName(r.start_date)} ${year}`,
-            actual: key <= currentKey() ? r.ending_balance : null,
-            future: key >= currentKey() ? r.ending_balance : null,
+            actual: key <= current ? r.ending_balance : null,
+            future: key >= current ? r.ending_balance : null,
           };
         })}
       />

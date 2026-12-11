@@ -3,8 +3,8 @@ import type { RentData, RentMonthEntry, RentPotSettlement } from "../types/rent"
 
 /**
  * Rent items, every month's entries, and bank matches. The matches cover the
- * last twelve months through the end of next year, unless `year` asks for one
- * calendar year (an older year on the Rent tab).
+ * last twelve months through the end of next year, stretched back to cover
+ * `year` when one is given (the Rent tab).
  */
 export const fetchRent = (year?: string) =>
   api.get<RentData>(year ? `/rent?year=${encodeURIComponent(year)}` : "/rent");

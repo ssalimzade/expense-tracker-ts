@@ -14,19 +14,20 @@ import { describe, expect, it } from "vitest";
  */
 const ALLOWED: Record<string, string[]> = {
   // The first Payday pages, before any are saved; later ones are added in the app.
-  "src/components/projections/PaydayPlan.tsx": ['"2026-11"', '"2026-12"', '"2027-01"'],
+  "src/components/projections/PaydayPlan.tsx": ['DEFAULT_MONTHS = ["2026-11", "2026-12", "2027-01"]'],
   // The earliest month with bank data.
-  "src/lib/format.ts": ['"2025-05"'],
-  "src/hooks/useAutoArchive.ts": ["new Date(2025"],
+  "src/lib/format.ts": ['key < "2025-05"'],
+  "src/hooks/useAutoArchive.ts": ["new Date(2025, 4, 1)"],
   // The month energy stopped being booked in arrears (BUSINESS_RULES.md).
-  "lib/transactions.ts": ['"2026-12"'],
-  // A fixed leap-free year, used only to read month names.
-  "src/components/savings/MonthPicker.tsx": ["new Date(2000"],
+  "lib/transactions.ts": ['ENERGY_SAME_MONTH_FROM = "2026-12"'],
+  // The tax year the bands are for; changes with them.
+  "src/lib/tax.ts": ['TAX_YEAR = "2026/27"'],
 };
 
 const ROOTS = ["src", "lib", "worker"];
-// A quoted literal that starts with a year, or a Date built from one.
-const YEAR = /(["'`]20\d\d)[^"'`]*["'`]?|new Date\(20\d\d/g;
+// Any year from 2020 on, quoted or bare — a string, a Date, a comparison, or
+// JSX text. (From 2020 so plain numbers like 2000ms don't trip it.)
+const YEAR = /\b20[2-9]\d\b/;
 
 function* sourceFiles(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -36,7 +37,7 @@ function* sourceFiles(dir: string): Generator<string> {
   }
 }
 
-/** Comments may mention years freely ("2026-07" → "2026-06" examples). */
+/** Comments may mention years freely ("2026-07" → "2026-06" examples). JSX comments are block comments too. */
 const stripComments = (src: string) =>
   src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
@@ -51,10 +52,7 @@ describe("no hardcoded years", () => {
         stripComments(readFileSync(file, "utf8"))
           .split("\n")
           .forEach((line, i) => {
-            for (const m of line.matchAll(YEAR)) {
-              const hit = m[0].startsWith("new Date") ? m[0] : m[0].slice(0, 9);
-              if (!allowed.some((a) => hit.startsWith(a) || a.startsWith(hit))) found.push(`${rel}:${i + 1}  ${line.trim()}`);
-            }
+            if (YEAR.test(line) && !allowed.some((a) => line.includes(a))) found.push(`${rel}:${i + 1}  ${line.trim()}`);
           });
       }
     }

@@ -312,6 +312,24 @@ export function defaultRentRange(now = new Date()): MonthRange {
 }
 
 /**
+ * The rows the Rent tab's view of `year` needs: the whole year, and always the
+ * default window too, so the bills pots (which stand as of today) read the
+ * same matches whichever year is on screen. Worked out here only, so client
+ * and server can't disagree on what a view covers. One range when the two
+ * touch; two when the year is further back, so an old year costs one extra
+ * year of rows rather than everything since. Past next year: null.
+ */
+export function rentRangesForYear(year: number, now = new Date()): MonthRange[] | null {
+  if (!Number.isInteger(year) || year < 2000 || year > now.getFullYear() + 1) return null;
+  const base = defaultRentRange(now);
+  const whole = yearRange(year);
+  const [by, bm] = base.from.split("-").map(Number);
+  // Touching: the year runs up to (or into) the month before the window starts.
+  if (whole.to >= shiftMonth(by, bm, -1)) return [{ from: whole.from < base.from ? whole.from : base.from, to: base.to }];
+  return [whole, base];
+}
+
+/**
  * Bank matches for the rent rows in `range` (or a whole calendar year). A
  * range, not just a year, so a view near 1 January can ask for the months
  * either side of it: a January payment can belong to a December row.

@@ -77,3 +77,21 @@ export function lastAllocatedMonth(data: RentData): { month: string; total: numb
     .pop();
   return month ? { month, total: rentAllocated(data, month) } : undefined;
 }
+
+/**
+ * What Projections plans a month's rent & bills at. Up to the last month with
+ * the rent set, that's the month's own allocations. After it, each bill is
+ * the month's own figure where one is entered, else the last such month's —
+ * so a council-tax rise typed in for April counts, and nothing reads £0 just
+ * because next year isn't filled in yet.
+ */
+export function projectedAllocation(data: RentData, month: string): number {
+  const last = lastAllocatedMonth(data);
+  if (!last || month <= last.month) return rentAllocated(data, month);
+  const own = data.months?.[month] ?? {};
+  const prev = data.months[last.month] ?? {};
+  return data.items.reduce((sum, it) => {
+    const mine = own[it.key]?.amount ?? 0;
+    return sum + (mine > 0 ? mine : prev[it.key]?.amount ?? 0);
+  }, 0);
+}

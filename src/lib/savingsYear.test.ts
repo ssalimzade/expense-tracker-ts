@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { savingsYearRows, tracksInvestments } from "./savingsYear";
+import { isBlankRow, savingsYearRows, tracksInvestments } from "./savingsYear";
 import type { SavingsRow } from "../types/savings";
 
 const row = (month: string, starting: number, savings: number, investments = 0): SavingsRow => ({
@@ -36,16 +36,26 @@ describe("savingsYearRows", () => {
     expect(savingsYearRows(data, "2025", "2026")).toEqual([data[0], data[1]]);
   });
 
+  it("never fills months before the first saved one", () => {
+    const later = [row("2026-06", 10000, 100)];
+    const rows = savingsYearRows(later, "2026", "2026");
+    expect(rows[0]).toBe(later[0]);
+    expect(rows).toHaveLength(7); // June–December
+    expect(isBlankRow(rows[0])).toBe(false);
+    expect(isBlankRow(rows[1])).toBe(true);
+  });
+
   it("a new tracker starts from nothing", () => {
     expect(savingsYearRows([], "2027", "2026")[0].starting_balance).toBe(0);
   });
 });
 
 describe("tracksInvestments", () => {
-  it("from the first year with an investment on", () => {
-    expect(tracksInvestments(data, "2025")).toBe(false);
-    expect(tracksInvestments(data, "2026")).toBe(true);
-    expect(tracksInvestments(data, "2027")).toBe(true);
-    expect(tracksInvestments([], "2027")).toBe(false);
+  it("past years from the first year with an investment; this year and later always", () => {
+    expect(tracksInvestments(data, "2025", "2026")).toBe(false);
+    expect(tracksInvestments(data, "2026", "2027")).toBe(true);
+    expect(tracksInvestments([], "2026", "2026")).toBe(true);
+    expect(tracksInvestments([], "2027", "2026")).toBe(true);
+    expect(tracksInvestments([], "2025", "2026")).toBe(false);
   });
 });

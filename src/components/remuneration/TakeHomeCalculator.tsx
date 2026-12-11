@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { takeHome } from "../../lib/tax";
+import { TAX_YEAR, takeHome } from "../../lib/tax";
 import { gbp0 } from "../../lib/format";
 import MoneyInput from "../MoneyInput";
 
@@ -55,7 +55,7 @@ export default function TakeHomeCalculator({ defaultAnnual, currentNetMonthly }:
       {/* On phones the section tab above already says Calculator. */}
       <div className="flex items-baseline justify-between max-lg:justify-end">
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400 max-lg:hidden">Calculator</p>
-        <span className="text-[11px] text-gray-400">England 2025/26</span>
+        <span className="text-[11px] text-gray-400">England {TAX_YEAR}</span>
       </div>
 
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)_6rem] gap-2">

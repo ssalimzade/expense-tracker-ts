@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultRentRange, reconcileRent } from "./transactions";
+import { defaultRentRange, reconcileRent, rentRangesForYear } from "./transactions";
 import { makeTransactionId } from "./hash";
 import { fakeSql, type TxFixture } from "./testSql";
 
@@ -319,5 +319,25 @@ describe("month ranges", () => {
   it("the default window runs from twelve months back to the end of next year", () => {
     expect(defaultRentRange(new Date(2026, 11, 11))).toEqual({ from: "2025-12", to: "2027-12" });
     expect(defaultRentRange(new Date(2027, 0, 2))).toEqual({ from: "2026-01", to: "2028-12" });
+  });
+});
+
+describe("rentRangesForYear", () => {
+  const dec = new Date(2026, 11, 11);
+  it("is the default window for this year and next", () => {
+    expect(rentRangesForYear(2026, dec)).toEqual([defaultRentRange(dec)]);
+    expect(rentRangesForYear(2027, dec)).toEqual([defaultRentRange(dec)]);
+  });
+
+  it("stretches back over last year, which touches today's window", () => {
+    expect(rentRangesForYear(2025, dec)).toEqual([{ from: "2025-01", to: "2027-12" }]);
+  });
+
+  it("reads an older year on its own, plus today's window for the pots", () => {
+    expect(rentRangesForYear(2023, dec)).toEqual([{ from: "2023-01", to: "2023-12" }, defaultRentRange(dec)]);
+  });
+
+  it("refuses a year past next year", () => {
+    expect(rentRangesForYear(2028, dec)).toBeNull();
   });
 });

@@ -30,6 +30,12 @@ export const shortDate = (iso: string | null) => {
 export const toMonthKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
+/**
+ * This month as "YYYY-MM". Read it once per render rather than keeping it in
+ * a module constant, so a tab left open over New Year moves on with the date.
+ */
+export const currentMonthKey = () => toMonthKey(new Date());
+
 // How many past months a month table keeps on screen before "Show earlier".
 const PAST_MONTHS_SHOWN = 2;
 

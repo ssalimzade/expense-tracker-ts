@@ -11,9 +11,9 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import { deriveView } from "../../types/projections";
 import type { ProjectionRow, ProjectionView, ProjectionInput, AllocationField } from "../../types/projections";
 import type { SavingsRow } from "../../types/savings";
-import { gbp0, toMonthKey } from "../../lib/format";
+import { gbp0, currentMonthKey } from "../../lib/format";
 import { currentNetMonthly } from "../../lib/remuneration";
-import { lastAllocatedMonth, rentAllocated } from "../../lib/rent";
+import { projectedAllocation } from "../../lib/rent";
 import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
 import ProjectionsTable from "./ProjectionsTable";
 import PaydayPlan from "./PaydayPlan";
@@ -28,14 +28,13 @@ const SECTIONS = [
   { value: "payday", label: "Payday" },
 ] as const;
 
-// Read when asked, not once at load, so a tab left open over New Year moves on.
-const currentMonth = () => toMonthKey(new Date());
 
 // Only link the Monthly row to the Planner once the plan is substantially filled
 // in — at least this fraction of the main categories must have a budget set.
 const PLANNER_FILL_THRESHOLD = 0.8;
 
 export default function ProjectionsTab() {
+  const current = currentMonthKey();
   const projQuery = useProjections();
   const savingsQuery = useSavings();
   const remQuery = useRemuneration();
@@ -65,12 +64,10 @@ export default function ProjectionsTab() {
 
         const projByMonth = new Map(projections.map((p) => [p.month, p]));
         const savByMonth = new Map(savings.map((s) => [s.start_date.slice(0, 7), s]));
-        // Past the last month with bills set (next year, before it's filled in),
-        // rent carries on at that month's figure, the way salary carries on at
-        // today's pay — rather than £0, which would overstate every buffer.
-        const lastRent = lastAllocatedMonth(rent);
-        const rentFor = (month: string) =>
-          lastRent && month > lastRent.month ? lastRent.total : rentAllocated(rent, month);
+        // Past the last month with the rent set (next year, before it's filled
+        // in), each bill carries on at its last figure, the way salary carries on
+        // at today's pay — rather than £0, which would overstate every buffer.
+        const rentFor = (month: string) => projectedAllocation(rent, month);
         // Planner budget total for a month, but only once the plan is mostly filled
         // in (≥ PLANNER_FILL_THRESHOLD of categories budgeted); otherwise 0 so the
         // Monthly row falls back to its own stored value.
@@ -155,7 +152,7 @@ export default function ProjectionsTab() {
         // ---- stats (elapsed months only) ---------------------------------
         // A year that hasn't started has nothing elapsed: its figures are the plan.
         const planning = isFutureYear(year);
-        const elapsed = planning ? rows : rows.filter((r) => r.month <= currentMonth());
+        const elapsed = planning ? rows : rows.filter((r) => r.month <= current);
         const n = elapsed.length || 1;
         const sum = (pick: (r: ProjectionView) => number) => elapsed.reduce((acc, r) => acc + pick(r), 0);
         const avgSalary = sum((r) => r.salary) / n; // base salary only, excludes bonus
@@ -170,7 +167,7 @@ export default function ProjectionsTab() {
 
         // What's left of each month's income once costs are paid.
         const leftAfterCosts = rows.map((r) => r.salary + r.bonus + r.other_pl - r.totalCosts);
-        const elapsedLeft = planning ? leftAfterCosts : leftAfterCosts.filter((_, i) => rows[i].month <= currentMonth());
+        const elapsedLeft = planning ? leftAfterCosts : leftAfterCosts.filter((_, i) => rows[i].month <= current);
         const avgLeft = elapsedLeft.length ? elapsedLeft.reduce((a, b) => a + b, 0) / elapsedLeft.length : 0;
         const leftoverChart = (className: string) => (
           <div>
@@ -188,7 +185,7 @@ export default function ProjectionsTab() {
                   label: d.toLocaleString("en-GB", { month: "long" }),
                   title: d.toLocaleString("en-GB", { month: "long", year: "numeric" }),
                   value: leftAfterCosts[i],
-                  faded: r.month > currentMonth(),
+                  faded: r.month > current,
                 };
               })}
             />

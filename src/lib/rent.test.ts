@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RentData } from "../types/rent";
 import {
   lastAllocatedMonth,
+  projectedAllocation,
   rentBill,
   rentCell,
   rentContribution,
@@ -209,5 +210,33 @@ describe("lastAllocatedMonth", () => {
 
   it("is undefined with no rent set", () => {
     expect(lastAllocatedMonth({ items, months: {} } as RentData)).toBeUndefined();
+  });
+});
+
+describe("projectedAllocation", () => {
+  const items = [
+    { key: "flat", label: "Rent", saved: false },
+    { key: "water", label: "Water", saved: false },
+    { key: "council_tax", label: "Council Tax", saved: false },
+  ] as RentData["items"];
+  const data = {
+    items,
+    months: {
+      "2026-12": {
+        flat: { amount: 1900, paid: false },
+        water: { amount: 40, paid: false },
+        council_tax: { amount: 132, paid: false },
+      },
+      "2027-04": { council_tax: { amount: 140, paid: false } }, // a rise, typed in ahead
+    },
+  } as RentData;
+
+  it("is a month's own allocations up to the last month with rent", () => {
+    expect(projectedAllocation(data, "2026-12")).toBe(2072);
+  });
+
+  it("carries each bill on after it, taking any figure entered for the month", () => {
+    expect(projectedAllocation(data, "2027-01")).toBe(2072);
+    expect(projectedAllocation(data, "2027-04")).toBe(2080);
   });
 });
