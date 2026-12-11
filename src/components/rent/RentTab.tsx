@@ -62,8 +62,8 @@ export default function RentTab({ onOpenTransactions }: Props) {
         // for a year still to come, the whole of it.
         const ytdMonths = planning ? months : months.filter((m) => m <= currentMonth);
 
-        // Set-asides count as spent when they go into a pot; whatever a settled
-        // pot sends back to savings comes off again in the month it does.
+        // Each month as the table totals it: set-asides count when they go into
+        // a pot, and a pot's surplus going back to savings doesn't change bills.
         let costYtd = 0;
         let outstanding = 0; // unpaid amounts to date
         for (const m of ytdMonths) {
@@ -130,7 +130,7 @@ export default function RentTab({ onOpenTransactions }: Props) {
                         warn: outstanding > 0,
                       },
                   { label: "In bills pots", value: gbp0(setAside), sub: openPots === 1 ? "1 open pot" : `${openPots} open pots` },
-                  { label: "Rent to salary", value: `${rentToSalary.toFixed(0)}%`, sub: planning ? "now" : "this month" },
+                  { label: "Rent to salary", value: `${rentToSalary.toFixed(0)}%`, sub: planning ? "at today's salary" : "this month" },
                 ]}
               >
                 {/* Phones get the same chart, under the figures rather than beside them. */}

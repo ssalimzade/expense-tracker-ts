@@ -144,3 +144,19 @@ export function dailySpendSeries(
   }
   return out;
 }
+
+/**
+ * Spend per sub-category, by the same rule as `spendByCategory`: refunds net
+ * off within a sub-category, a net refund reads £0, and Uncategorized / Rent &
+ * Utilities never count. Keyed by whatever sub-categories the rows carry.
+ */
+export function spendBySubcategory(transactions: Transaction[]): Record<string, number> {
+  const raw: Record<string, number> = {};
+  for (const t of transactions) {
+    if (isExcluded(t.category)) continue;
+    raw[t.subcategory] = (raw[t.subcategory] ?? 0) + t.amount;
+  }
+  const out: Record<string, number> = {};
+  for (const [sub, s] of Object.entries(raw)) out[sub] = s < 0 ? -s : 0;
+  return out;
+}

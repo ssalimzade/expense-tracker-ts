@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Transaction } from "../types/transaction";
 import { MAIN_CATEGORIES, RENT_UTILITY_CATEGORY } from "../types/categories";
-import { dailySpendSeries, spendByCategory, totalSpend } from "./spend";
+import { dailySpendSeries, spendByCategory, spendBySubcategory, totalSpend } from "./spend";
 
 const tx = (
   created: string,
@@ -291,5 +291,20 @@ describe("dailySpendSeries — current month", () => {
   it("does not project a month with no spend at all", () => {
     const s = dailySpendSeries([], "2026-08", 1500);
     expect(s.every((p) => p.projection === null)).toBe(true);
+  });
+});
+
+describe("spendBySubcategory", () => {
+  const tx = (subcategory: string, category: string, amount: number) => ({ subcategory, category, amount }) as Transaction;
+  it("nets refunds per sub-category and skips what never counts", () => {
+    const out = spendBySubcategory([
+      tx("Going Out", "Social Life", -50),
+      tx("Dating", "Social Life", -30),
+      tx("Going Out", "Social Life", 10), // refund
+      tx("Coffee", "Other", 5), // net refund
+      tx("Rent", "Rent & Utilities", -1900),
+      tx("Uncategorized", "Uncategorized", -12),
+    ]);
+    expect(out).toEqual({ "Going Out": 40, Dating: 30, Coffee: 0 });
   });
 });

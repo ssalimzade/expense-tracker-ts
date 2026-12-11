@@ -227,3 +227,19 @@ export function flexSchedule(repayments: Repayment[], month: string, budgetCateg
   }
   return { all: Math.round(all * 100) / 100, budget: Math.round(budget * 100) / 100 };
 }
+
+/**
+ * Flex repayments due in `month`, per category — exactly the Repayments tab's
+ * month column: filtered to the month, pivoted by category, "Uncategorized"
+ * left out (it's excluded from totals there), and only amounts above £0.
+ * Shared by the Planner's Flex section and its plan rows, so they agree.
+ */
+export function flexByCategory(repayments: Repayment[], month: string): { category: string; amount: number }[] {
+  const active = filterActiveRepayments(repayments, [month]);
+  const { rows } = pivot(active, [month]);
+  return rows
+    .filter((r) => r.category !== "Uncategorized")
+    .map((r) => ({ category: r.category, amount: r.values[month] ?? 0 }))
+    .filter((r) => r.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+}

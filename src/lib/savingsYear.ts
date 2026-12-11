@@ -7,11 +7,17 @@ const blanks = new WeakSet<SavingsRow>();
 /** Whether a row is a blank month this module filled in (nothing saved yet). */
 export const isBlankRow = (row: SavingsRow) => blanks.has(row);
 
+/** "2027-02" → "2027-02-01T00:00:00" / "2027-02-28T00:00:00" — how saved rows are dated. */
+export const savingsMonthDates = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  const last = String(new Date(y, m, 0).getDate()).padStart(2, "0");
+  return { start_date: `${month}-01T00:00:00`, end_date: `${month}-${last}T00:00:00` };
+};
+
 /** A month with nothing recorded yet, dated the way a saved row is. */
 const blankRow = (month: string, starting: number): SavingsRow => {
   const row: SavingsRow = {
-  start_date: `${month}-01T00:00:00.000`,
-  end_date: "",
+  ...savingsMonthDates(month),
   starting_balance: starting,
   home_contributions: 0,
   savings: 0,

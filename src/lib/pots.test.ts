@@ -9,7 +9,6 @@ import {
   potInflow,
   potPending,
   potsTotal,
-  potTrueUp,
   potViews,
   rentMonthCost,
   settlementsIn,
@@ -481,7 +480,7 @@ describe("payableMonths", () => {
   });
 });
 
-describe("what bills really cost", () => {
+describe("what bills cost", () => {
   // Hot Water's year: 83 set aside a month, a 304 bill in month 4, 28 back.
   const data = build(
     { "2026-01": paid(83), "2026-02": paid(83), "2026-03": paid(83), "2026-04": paid(83) },
@@ -492,22 +491,13 @@ describe("what bills really cost", () => {
     expect(rentMonthCost(data, "2026-02")).toBe(83);
   });
 
-  it("takes off what a settled pot sends back, in the month it does", () => {
-    expect(potTrueUp(data, "2026-04")).toBe(-28);
-    expect(rentMonthCost(data, "2026-04")).toBe(55);
+  it("is not changed by what a settled pot sends back to savings", () => {
+    expect(rentMonthCost(data, "2026-04")).toBe(83);
   });
 
-  it("adds up to the bill over the pot's life", () => {
-    const year = ["2026-01", "2026-02", "2026-03", "2026-04"].reduce((s, m) => s + rentMonthCost(data, m), 0);
-    expect(year).toBe(304);
-  });
-
-  it("adds a shortfall that savings covered", () => {
+  it("is not changed by a shortfall or a part-payment either", () => {
     const short = build({ "2026-01": paid(50) }, [{ month: "2026-01", bill: 80, partial: true, diff: -30 }]);
-    expect(rentMonthCost(short, "2026-01")).toBe(80);
-  });
-
-  it("leaves a part-payment the pot covered alone", () => {
+    expect(rentMonthCost(short, "2026-01")).toBe(50);
     const covered = build({ "2026-01": paid(50) }, [{ month: "2026-01", bill: 30, partial: true, diff: 0 }]);
     expect(rentMonthCost(covered, "2026-01")).toBe(50);
   });
@@ -563,7 +553,6 @@ describe("review fixes", () => {
     const data = build({ "2026-01": paid(50) }, [{ month: "2026-01", bill: 30, diff: 20 }]);
     data.items = data.items.map((it) => (it.key === POT ? { ...it, saved: false } : it));
     expect(settlementsIn(data, "2026-01")).toHaveLength(1);
-    expect(potTrueUp(data, "2026-01")).toBe(-20);
   });
 
   it("flags a set-aside that is allocated but not ticked", () => {

@@ -11,6 +11,8 @@ interface Props {
   lastMonthName: string;
   /** Per-category average of the last 12 months' budgets, for reference. */
   average: BudgetMap;
+  /** Flex repayments due in the plan month, per category (only those above £0). */
+  flex: BudgetMap;
   onChange: (category: string, value: number) => void;
   onCommit: (category: string, value: number) => void;
 }
@@ -19,7 +21,7 @@ interface Props {
  * One line per category: the plan as a bar, with ticks where the 12-month average
  * and last month sit, so a figure that's out of line stands out before it's typed.
  */
-export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, average, onChange, onCommit }: Props) {
+export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, average, flex, onChange, onCommit }: Props) {
   const scale = Math.max(
     1,
     ...MAIN_CATEGORIES.flatMap((c) => [draft[c] ?? 0, lastMonth[c] ?? 0, average[c] ?? 0]),
@@ -35,13 +37,39 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
           const planned = draft[cat] ?? 0;
           const avg = average[cat] ?? 0;
           const last = lastMonth[cat] ?? 0;
+          const due = flex[cat] ?? 0;
+          // Compared in whole pounds, as shown: a plan of £285 against £285.40
+          // due isn't flagged as short when both read £285.
+          const short = Math.round(due) > Math.round(planned);
           return (
             <li key={cat} className="flex flex-1 items-center gap-3 border-b border-gray-50 px-4 py-3 last:border-0 dark:border-gray-800/60 sm:gap-4 sm:px-5">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                {/* Phones put the references on a line of their own, in short form,
+                    so a third one (Flex) still fits beside the input. */}
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-3">
                   <span className="truncate text-sm font-semibold">{cat}</span>
-                  <span className="text-[11px] tabular-nums text-gray-400">
-                    average {gbp(avg)} · <span className="text-[#9c8761] dark:text-[#c8b58f]">{lastMonthName} {gbp(last)}</span>
+                  <span className="whitespace-nowrap text-[11px] tabular-nums text-gray-400">
+                    <span className="sm:hidden">avg</span>
+                    <span className="max-sm:hidden">average</span> {gbp(avg)} ·{" "}
+                    <span className="text-[#9c8761] dark:text-[#c8b58f]">
+                      <span className="sm:hidden">{lastMonthName.slice(0, 3)}</span>
+                      <span className="max-sm:hidden">{lastMonthName}</span> {gbp(last)}
+                    </span>
+                    {due > 0 && (
+                      <>
+                        {" · "}
+                        {/* The one reference you act on: a plan below what Flex will
+                            take that month can't cover it, so it says so. */}
+                        <span
+                          className={short ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"}
+                          title={short ? `Plan is ${gbp(due - planned)} short of the Flex repayments due` : undefined}
+                        >
+                          <span className="sm:hidden">Flex</span>
+                          <span className="max-sm:hidden">Flex due</span> {gbp(due)}
+                          {short && <span className="sr-only"> — plan is short of it</span>}
+                        </span>
+                      </>
+                    )}
                   </span>
                 </div>
                 <div className="relative mt-2 h-2 rounded-full bg-gray-100 dark:bg-gray-800">

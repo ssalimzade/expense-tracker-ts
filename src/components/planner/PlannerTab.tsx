@@ -10,6 +10,8 @@ import RepaymentHints from "./RepaymentHints";
 import PlannerBudgetTable, { PlannerHeading } from "./PlannerBudgetTable";
 import { CalendarArt } from "../HeroArt";
 import { recentAverage } from "../../lib/plannerAverage";
+import { flexByCategory } from "../../lib/repayments";
+import { useRepayments } from "../../hooks/useRepayments";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
 
 const SECTIONS = [
@@ -69,6 +71,13 @@ export default function PlannerTab() {
     1,
   ).toLocaleString("en-GB", { month: "long" });
   const average = useMemo(() => recentAverage(allBudgets, planMonth), [allBudgets, planMonth]);
+  // Flex repayments due in the plan month, per category — the Flex section's
+  // figures, shown on each plan row too so they're in view while planning.
+  const repaymentsQuery = useRepayments();
+  const flex = useMemo(
+    () => Object.fromEntries(flexByCategory(repaymentsQuery.data ?? [], planMonth).map((r) => [r.category, r.amount])),
+    [repaymentsQuery.data, planMonth],
+  );
 
   const persist = (nextDraft: BudgetMap, nextDaysOff: Set<number>) => {
     savePlanner.mutate({ daysOff: [...nextDaysOff], budgets: nextDraft });
@@ -197,6 +206,7 @@ export default function PlannerTab() {
               lastMonth={lastMonth}
               lastMonthName={lastMonthName}
               average={average}
+              flex={flex}
               onChange={setCategory}
               onCommit={commitCategory}
             />

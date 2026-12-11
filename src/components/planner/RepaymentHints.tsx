@@ -1,5 +1,5 @@
 import { useRepayments } from "../../hooks/useRepayments";
-import { filterActiveRepayments, pivot } from "../../lib/repayments";
+import { flexByCategory } from "../../lib/repayments";
 import { gbp0 as gbp } from "../../lib/format";
 import { QueryState } from "../common";
 
@@ -17,15 +17,8 @@ export default function RepaymentHints({ month, onApply }: Props) {
       <p className="mb-3 text-xs font-bold uppercase tracking-[0.14em] text-gray-400">Flex repayments due</p>
       <QueryState isLoading={repaymentsQuery.isLoading} error={repaymentsQuery.error}>
         {(() => {
-          // Mirror the Repayments tab exactly: filter to the month, pivot by
-          // category, and drop "Uncategorized" (excluded from totals there).
-          const active = filterActiveRepayments(repaymentsQuery.data ?? [], [month]);
-          const { rows: pivotRows } = pivot(active, [month]);
-          const rows = pivotRows
-            .filter((r) => r.category !== "Uncategorized")
-            .map((r) => ({ category: r.category, amount: r.values[month] ?? 0 }))
-            .filter((r) => r.amount > 0)
-            .sort((a, b) => b.amount - a.amount);
+          // Mirrors the Repayments tab's month column exactly.
+          const rows = flexByCategory(repaymentsQuery.data ?? [], month);
           const total = rows.reduce((s, r) => s + r.amount, 0);
 
           if (rows.length === 0) {

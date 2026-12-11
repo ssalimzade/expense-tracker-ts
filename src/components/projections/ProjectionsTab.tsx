@@ -15,6 +15,9 @@ import { gbp0, currentMonthKey } from "../../lib/format";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { projectedAllocation } from "../../lib/rent";
 import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
+import { savingsMonthDates } from "../../lib/savingsYear";
+import { recentAverage } from "../../lib/plannerAverage";
+import { addMonths } from "../../lib/savingsGoal";
 import ProjectionsTable from "./ProjectionsTable";
 import PaydayPlan from "./PaydayPlan";
 import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
@@ -71,6 +74,23 @@ export default function ProjectionsTab() {
         // Planner budget total for a month, but only once the plan is mostly filled
         // in (≥ PLANNER_FILL_THRESHOLD of categories budgeted); otherwise 0 so the
         // Monthly row falls back to its own stored value.
+        // The last twelve months' planned spending, per month — what a month
+        // with no plan yet is taken to cost.
+        // Only months the Projections row itself would read as planned count —
+        // a days-off-only or barely-started plan isn't a month's spending.
+        const isPlanned = (budgets: Record<string, number> | undefined) =>
+          !!budgets &&
+          MAIN_CATEGORIES.filter((c) => (budgets[c] ?? 0) > 0).length / MAIN_CATEGORIES.length >= PLANNER_FILL_THRESHOLD;
+        const averageMonthly = Object.values(
+          recentAverage(
+            Object.fromEntries(
+              Object.entries(planner)
+                .filter(([, v]) => isPlanned(v?.budgets))
+                .map(([m, v]) => [m, v.budgets]),
+            ),
+            addMonths(current, 1),
+          ),
+        ).reduce((sum, v) => sum + (v ?? 0), 0);
         const plannerMonthlyTotal = (month: string) => {
           const budgets = planner[month]?.budgets;
           if (!budgets) return 0;
@@ -92,8 +112,11 @@ export default function ProjectionsTab() {
           const s = savByMonth.get(month);
           // Rent pulls from the Rent tab, but a stored housing_costs override wins.
           const rent = p && p.housing_costs > 0 ? p.housing_costs : rentFor(month);
-          // Monthly pulls from the Planner total, but a stored monthly_costs override wins.
-          const monthly_costs = p && p.monthly_costs > 0 ? p.monthly_costs : plannerMonthlyTotal(month);
+          // Monthly pulls from the Planner total, but a stored monthly_costs override
+          // wins. A month still to come with neither plans on the recent average,
+          // the way rent and salary carry on — £0 would overstate its buffer.
+          const planned = p && p.monthly_costs > 0 ? p.monthly_costs : plannerMonthlyTotal(month);
+          const monthly_costs = planned > 0 || month <= current ? planned : averageMonthly;
           return deriveView({
             month,
             salary: p && p.salary > 0 ? p.salary : currentNetPm,
@@ -134,10 +157,12 @@ export default function ProjectionsTab() {
             if (existing[field] === value) return;
             saveSavings.mutate({ ...existing, [field]: value });
           } else {
+            // Before the first saved month, the new row becomes the chain's seed:
+            // it starts from the first row's opening balance, so that isn't lost.
+            const first = [...savings].sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
             const seed: Partial<SavingsRow> = {
-              start_date: `${month}-01T00:00:00.000`,
-              end_date: "",
-              starting_balance: 0,
+              ...savingsMonthDates(month),
+              starting_balance: first && month < first.start_date.slice(0, 7) ? first.starting_balance : 0,
               home_contributions: 0,
               savings: 0,
               adjustments: 0,
@@ -206,7 +231,7 @@ export default function ProjectionsTab() {
               under={
                 <HeroChip>
                   {planning
-                    ? `${gbp0(totalCosts)} of it to spend — ${Math.round(costRate * 100)}% of everything coming in`
+                    ? `${gbp0(totalCosts)} of it on costs`
                     : `${gbp0(totalCosts)} of it spent — ${Math.round(costRate * 100)}% of everything that came in`}
                 </HeroChip>
               }

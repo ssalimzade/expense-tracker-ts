@@ -202,31 +202,24 @@ export function potPending(data: RentData, key: string, month: string): number {
 }
 
 /**
- * How bills paid from pots in `month` change what bills cost.
+ * What a month's bills cost you: your share of every item (the table's Total
+ * for that month, bar the one correction below). A pot's surplus going back to savings (or a shortfall it
+ * covered) doesn't change it: that's savings' business, not a cheaper month
+ * of bills.
  *
- * Set-asides count as spent the month they go in. For a pot of its own (Hot
- * Water) that is the whole story, so only what moved to or from savings
- * corrects it: a surplus sent back comes off, a shortfall goes on.
- *
- * A pot attached to a bill (Water) is different: the bill itself is already in
- * the table, on the month it was paid out. So the set-aside money the pot put
- * towards it (`bill + diff`) would be counted twice, and comes off too.
+ * One correction stays. A pot attached to a bill (Water) has its set-asides in
+ * the months they went in *and* the bill itself on the month it was paid out,
+ * so the set-aside money the pot put towards it (`bill + diff`) comes off that
+ * month — or the bill would count twice.
  */
-export function potTrueUp(data: RentData, month: string): number {
+export function rentMonthCost(data: RentData, month: string): number {
+  const shares = (data.items ?? []).reduce((sum, it) => sum + rentShare(data, month, it.key), 0);
   const attached = new Set((data.items ?? []).filter((it) => it.pot_default === false).map((it) => it.key));
-  return cents(
-    -settlementsIn(data, month).reduce((sum, s) => sum + s.diff + (attached.has(s.key) ? s.bill : 0), 0),
-  );
+  const fromPots = settlementsIn(data, month)
+    .filter((s) => attached.has(s.key))
+    .reduce((sum, s) => sum + s.bill + s.diff, 0);
+  return cents(shares - fromPots);
 }
-
-/**
- * What a month's bills really cost you: your share of every item, trued up for
- * any pot paid from that month. Hot Water's set-asides read as spent each
- * month; the month its bill lands, whatever went back to savings comes off.
- */
-export const rentMonthCost = (data: RentData, month: string) =>
-  (data.items ?? []).reduce((sum, it) => sum + rentShare(data, month, it.key), 0) +
-  potTrueUp(data, month);
 
 /**
  * Bills paid from a pot in `month`, as Diff-in-bills rows: what the pot put

@@ -260,6 +260,8 @@ app.post("/repayments/:rid/restore", async (c) => {
 app.get("/savings", async (c) => c.json(await kvGet(sqlOf(c), "savings_data", [])));
 app.post("/savings", async (c) => {
   const b = await c.req.json();
+  // Rows are matched by month, so one without a month can't be placed.
+  if (!/^\d{4}-\d{2}/.test(String(b?.start_date ?? ""))) return c.json({ detail: "start_date must start YYYY-MM" }, 400);
   const row = {
     start_date: b.start_date,
     end_date: b.end_date ?? null,
