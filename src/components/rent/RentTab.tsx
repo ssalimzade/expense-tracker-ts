@@ -116,7 +116,7 @@ export default function RentTab({ onOpenTransactions }: Props) {
                       : `${gbp0(costYtd / activeMonths)} a month on average, your share`}
                   </HeroChip>
                 }
-                aside={<div className="w-[26rem] xl:w-[32rem]"><BillsHeroChart data={data} months={months} className="h-32" /></div>}
+                aside={<div className="w-[26rem] xl:w-[32rem]"><BillsHeroChart data={data} months={months} average={costYtd / activeMonths} className="h-32" /></div>}
                 asideFrom="lg"
                 fields={[
                   // Nothing in a year still to come is due yet, so it counts the
@@ -135,7 +135,7 @@ export default function RentTab({ onOpenTransactions }: Props) {
               >
                 {/* Phones get the same chart, under the figures rather than beside them. */}
                 <div className="mt-6 border-t border-dashed border-white/25 pt-5 lg:hidden">
-                  <BillsHeroChart data={data} months={months} className="h-24" />
+                  <BillsHeroChart data={data} months={months} average={costYtd / activeMonths} className="h-24" />
                 </div>
               </Hero>
 

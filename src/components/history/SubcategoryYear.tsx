@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { fetchTransactions } from "../../api/transactions";
+import { fetchArchive } from "../../api/archive";
+import type { ArchiveRow } from "../../types/archive";
 import { MAIN_CATEGORIES, SUBCATEGORIES, SUBCATEGORY_TO_CATEGORY } from "../../types/categories";
 import { currentMonthKey, gbp0 as gbp } from "../../lib/format";
 import { spendByCategory, spendBySubcategory } from "../../lib/spend";
 import { monthsOfYear } from "../../lib/years";
 import { CHART } from "../../lib/chart";
 import { useAllBudgets } from "../../hooks/useBudget";
+import { retryUnless404 } from "../../hooks/useArchive";
 import { Card } from "../common";
 import Select, { type SelectOption } from "../Select";
 
@@ -25,37 +28,28 @@ const subLabel = (sub: string, cat: string) => (sub === cat ? "General" : sub);
 
 type Choice = { kind: "cat" | "sub"; name: string; category: string; title: string };
 
-const OPTIONS: SelectOption[] = MAIN_CATEGORIES.flatMap((cat) => {
+// One walk over the categories gives both the menu and what each value means.
+const ENTRIES: { option: SelectOption; choice: Choice }[] = MAIN_CATEGORIES.flatMap((cat) => {
   const subs = subsOf(cat);
-  const whole: SelectOption = { value: `cat:${cat}`, label: cat, group: subs.length > 1 };
+  const whole = {
+    option: { value: `cat:${cat}`, label: cat, group: subs.length > 1 },
+    choice: { kind: "cat" as const, name: cat, category: cat, title: cat },
+  };
   if (subs.length < 2) return [whole];
   return [
     whole,
-    ...subs.map((sub) => ({
-      value: `sub:${sub}`,
-      label: subLabel(sub, cat),
-      selectedLabel: `${subLabel(sub, cat)} · ${cat}`,
-      indent: true,
-    })),
+    ...subs.map((sub) => {
+      const title = `${subLabel(sub, cat)} · ${cat}`;
+      return {
+        option: { value: `sub:${sub}`, label: subLabel(sub, cat), selectedLabel: title, indent: true },
+        choice: { kind: "sub" as const, name: sub, category: cat, title },
+      };
+    }),
   ];
 });
+const OPTIONS: SelectOption[] = ENTRIES.map((e) => e.option);
 // What each value means, looked up rather than parsed back out of the string.
-const CHOICES = new Map<string, Choice>(
-  MAIN_CATEGORIES.flatMap((cat) => {
-    const subs = subsOf(cat);
-    const whole: [string, Choice] = [`cat:${cat}`, { kind: "cat", name: cat, category: cat, title: cat }];
-    if (subs.length < 2) return [whole];
-    return [
-      whole,
-      ...subs.map(
-        (sub): [string, Choice] => [
-          `sub:${sub}`,
-          { kind: "sub", name: sub, category: cat, title: `${subLabel(sub, cat)} · ${cat}` },
-        ],
-      ),
-    ];
-  }),
-);
+const CHOICES = new Map<string, Choice>(ENTRIES.map((e) => [e.option.value, e.choice]));
 
 const readSaved = (): string => {
   try {
@@ -76,21 +70,27 @@ const monthShort = (m: string) =>
 /**
  * A category, or one of its sub-categories, month by month through a year:
  * what it cost and, for a whole category, how that compares with its budget.
- * Every figure comes from that month's transactions, by the Budget tab's rule
- * (refunds net off) — so a category always adds up to its sub-categories. The
- * breakdown below is the month's frozen snapshot, which can differ if rows
- * have been re-categorised since ("Refresh snapshot" brings it up to date).
+ * A whole category reads each closed month's snapshot — the same figures, and
+ * budget, as the Category Breakdown below. Sub-categories (which snapshots
+ * don't keep) and the month in progress come from transactions, by the Budget
+ * tab's rule (refunds net off within each). So a category's months match the
+ * breakdown, but needn't equal its sub-categories added up: a snapshot keeps
+ * how rows were categorised when the month closed, and a sub-category's net
+ * refund reads £0 on its own while it offsets its siblings in the category.
  */
 export default function SubcategoryYear({
   year,
   selectedMonth,
   firstMonth,
+  archived,
 }: {
   year: string;
   /** The month picked above, highlighted here. */
   selectedMonth: string;
   /** The earliest month there's data for. */
   firstMonth: string;
+  /** Months with a snapshot (closed months). */
+  archived: string[];
 }) {
   const [choice, setChoice] = useState(readSaved);
   const pick = (v: string) => {
@@ -106,27 +106,52 @@ export default function SubcategoryYear({
   const months = monthsOfYear(year).filter((m) => m >= firstMonth && m <= current);
   const picked = CHOICES.get(choice) ?? CHOICES.get(OPTIONS[0].value)!;
   const { kind, name, category, title } = picked;
+  const hasSnapshot = new Set(archived);
+  const fromSnapshot = (m: string) => kind === "cat" && hasSnapshot.has(m);
+  // The month in progress has no snapshot: its budget is the saved one.
   const budgets = useAllBudgets();
 
-  // A closed month's transactions barely change; keep them ten minutes rather
-  // than refetching all of them every time the card remounts.
+  // Only the months a snapshot doesn't answer. A closed month's transactions
+  // barely change; keep them ten minutes rather than refetching on remount.
   const txs = useQueries({
     queries: months.map((m) => ({
       queryKey: ["transactions", m],
       queryFn: () => fetchTransactions(m),
+      enabled: !fromSnapshot(m),
       staleTime: m < current ? 10 * 60_000 : undefined,
     })),
   });
-
-  const loading = txs.some((q) => q.isLoading) || (kind === "cat" && budgets.isLoading);
-  const failed = txs.some((q) => q.isError) || (kind === "cat" && budgets.isError);
-  const rows = months.map((m, i) => {
-    const data = txs[i].data;
-    const spent = data ? (kind === "cat" ? spendByCategory(data) : spendBySubcategory(data))[name] ?? 0 : null;
-    // A budget is set per category, so only a whole category is held to one.
-    const budget = kind === "cat" ? budgets.data?.[m]?.[name] : undefined;
-    return { month: m, spent, budget };
+  const archives = useQueries({
+    queries: months.map((m) => ({
+      queryKey: ["archive", m],
+      queryFn: () => fetchArchive(m),
+      enabled: fromSnapshot(m),
+      retry: retryUnless404,
+    })),
   });
+
+  // Each month waits on whichever source answers it, so figures don't jump.
+  const needsBudgets = kind === "cat" && months.some((m) => !fromSnapshot(m));
+  const source = (i: number) => (fromSnapshot(months[i]) ? archives[i] : txs[i]);
+  const loading = months.some((_, i) => source(i).isLoading) || (needsBudgets && budgets.isLoading);
+  const failed = months.some((_, i) => source(i).isError) || (needsBudgets && budgets.isError);
+  const rows = useMemo(
+    () =>
+      months.map((m, i) => {
+        if (fromSnapshot(m)) {
+          const snapshot = archives[i].data as ArchiveRow[] | undefined;
+          const snap = snapshot?.find((r) => r.Category === name);
+          return { month: m, spent: snapshot ? snap?.["Spent (£)"] ?? 0 : null, budget: snap?.["Budget (£)"] };
+        }
+        const data = txs[i].data;
+        const spent = data ? (kind === "cat" ? spendByCategory(data) : spendBySubcategory(data))[name] ?? 0 : null;
+        // A budget is set per category, so only a whole category is held to one.
+        const budget = kind === "cat" ? budgets.data?.[m]?.[name] : undefined;
+        return { month: m, spent, budget };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [choice, months.join(), archives.map((q) => q.dataUpdatedAt).join(), txs.map((q) => q.dataUpdatedAt).join(), budgets.dataUpdatedAt, archived.join()],
+  );
   const known = rows.filter((r) => r.spent !== null) as { month: string; spent: number; budget?: number }[];
   const total = known.reduce((s, r) => s + r.spent, 0);
   // The month in progress counts towards the total, but not the average or the

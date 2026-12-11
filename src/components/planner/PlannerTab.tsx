@@ -71,10 +71,11 @@ export default function PlannerTab() {
   const average = useMemo(() => recentAverage(allBudgets, planMonth), [allBudgets, planMonth]);
   // Flex repayments due in the plan month, per category, shown on each plan row.
   const repaymentsQuery = useRepayments();
-  const flex = useMemo(
-    () => Object.fromEntries(flexByCategory(repaymentsQuery.data ?? [], planMonth).map((r) => [r.category, r.amount])),
-    [repaymentsQuery.data, planMonth],
-  );
+  const flexRows = useMemo(() => flexByCategory(repaymentsQuery.data ?? [], planMonth), [repaymentsQuery.data, planMonth]);
+  const flex = useMemo(() => Object.fromEntries(flexRows.map((r) => [r.category, r.amount])), [flexRows]);
+  // Flex due in a category with no plan row (e.g. Savings) would show nowhere
+  // else, so it's listed under the plan.
+  const flexElsewhere = flexRows.filter((r) => !(MAIN_CATEGORIES as readonly string[]).includes(r.category));
 
   const persist = (nextDraft: BudgetMap, nextDaysOff: Set<number>) => {
     savePlanner.mutate({ daysOff: [...nextDaysOff], budgets: nextDraft });
@@ -200,6 +201,7 @@ export default function PlannerTab() {
               flex={flex}
               onChange={setCategory}
               onCommit={commitCategory}
+              flexElsewhere={flexElsewhere}
             />
             </div>
             <aside className={`flex flex-col gap-4 ${section.value === "plan" ? "max-lg:hidden" : ""}`}>

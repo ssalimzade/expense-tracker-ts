@@ -28,7 +28,11 @@ export function useSaveBudget(month: string) {
   return useMutation({
     mutationFn: (budgets: BudgetMap) => saveBudget(month, budgets),
     meta: { success: "Budget saved", error: "Couldn't save budget" },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["budget", month] }),
+    // The all-months map too: History's budget ticks read it.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["budget", month] });
+      qc.invalidateQueries({ queryKey: ["budgets", "all"] });
+    },
   });
 }
 

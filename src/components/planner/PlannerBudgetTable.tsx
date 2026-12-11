@@ -15,13 +15,15 @@ interface Props {
   flex: BudgetMap;
   onChange: (category: string, value: number) => void;
   onCommit: (category: string, value: number) => void;
+  /** Flex due in categories with no plan row (e.g. Savings): listed at the foot. */
+  flexElsewhere?: { category: string; amount: number }[];
 }
 
 /**
  * One line per category: the plan as a bar, with ticks where the 12-month average
  * and last month sit, so a figure that's out of line stands out before it's typed.
  */
-export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, average, flex, onChange, onCommit }: Props) {
+export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, average, flex, onChange, onCommit, flexElsewhere = [] }: Props) {
   const scale = Math.max(
     1,
     ...MAIN_CATEGORIES.flatMap((c) => [draft[c] ?? 0, lastMonth[c] ?? 0, average[c] ?? 0]),
@@ -60,19 +62,15 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
                         {" · "}
                         {/* The one reference you act on: a plan below what Flex will
                             take that month can't cover it, so it says so. */}
-                        {/* Tapping it adds the repayments to this category's plan. */}
-                        <button
-                          type="button"
-                          onClick={() => onCommit(cat, Math.round(planned + due))}
-                          className={`underline decoration-dotted underline-offset-2 hover:decoration-solid ${
-                            short ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"
-                          }`}
-                          title={`${short ? `Plan is ${gbp(due - planned)} short of the Flex repayments due. ` : ""}Tap to add ${gbp(due)} to the plan`}
-                          aria-label={`Flex due ${gbp(due)}${short ? ", plan is short of it" : ""}. Add it to the ${cat} plan`}
+                        {/* Information only: what Flex will take from this category this month. */}
+                        <span
+                          className={short ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"}
+                          title={short ? `Plan is ${gbp(due - planned)} short of the Flex repayments due` : "Flex repayments due this month"}
                         >
                           <span className="sm:hidden">Flex</span>
                           <span className="max-sm:hidden">Flex due</span> {gbp(due)}
-                        </button>
+                          {short && <span className="sr-only"> — plan is short of it</span>}
+                        </span>
                       </>
                     )}
                   </span>
@@ -92,6 +90,19 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
             </li>
           );
         })}
+        {flexElsewhere.length > 0 && (
+          <li className="px-4 py-2.5 text-[11px] text-gray-400 sm:px-5">
+            Also Flex due:{" "}
+            {flexElsewhere.map((r, i) => (
+              <span key={r.category}>
+                {i > 0 && " · "}
+                <span className="font-medium text-[#7d72a3] dark:text-[#a59bc4]">
+                  {r.category} {gbp(r.amount)}
+                </span>
+              </span>
+            ))}
+          </li>
+        )}
       </ul>
     </section>
   );

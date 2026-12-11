@@ -156,24 +156,30 @@ export function HeroBarChart({
   /**
    * Start the scale just below the smallest bar rather than at £0, for series
    * that barely move (bills): a £79 swing on £2,200 is otherwise 3% of a bar.
-   * Only applies when every value is positive.
+   * Months at £0 (not set yet) are left out of the scale and draw nothing.
    */
   zoom?: boolean;
-  /** Draws a dashed line at this value, labelled as the average in the tooltip-free sense. */
+  /** Draws a dashed line at this value (the average the caption beside it names). */
   average?: number;
 }) {
   const hasNegative = data.some((d) => d.value < 0);
-  const values = data.map((d) => d.value);
+  const values = data.map((d) => d.value).filter((v) => v > 0);
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   // Leave the smallest bar about a third of the height, on a round £50.
-  const floor = zoom && lo > 0 && hi > lo ? Math.max(0, Math.floor((lo - (hi - lo) * 0.5) / 50) * 50) : 0;
+  const floor =
+    zoom && !hasNegative && values.length > 1 && hi > lo ? Math.max(0, Math.floor((lo - (hi - lo) * 0.5) / 50) * 50) : 0;
   const { ref, dismissed } = useTouchDismiss<HTMLDivElement>();
   return (
     <div ref={ref}>
       <div className={className}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 2, bottom: 0, left: 2 }} barCategoryGap="22%">
+          {/* Zoomed, a month at £0 (not set yet) draws no bar rather than one below the scale. */}
+          <BarChart
+            data={floor > 0 ? data.map((d) => (d.value > 0 ? d : { ...d, value: null })) : data}
+            margin={{ top: 4, right: 2, bottom: 0, left: 2 }}
+            barCategoryGap="22%"
+          >
             <XAxis dataKey="label" hide />
             <YAxis hide domain={floor > 0 ? [floor, "dataMax"] : undefined} allowDataOverflow={floor > 0} />
             <Tooltip
@@ -181,7 +187,7 @@ export function HeroBarChart({
               cursor={{ fill: "rgba(255,255,255,0.08)" }}
               content={({ active, payload }) => {
                 const row = payload?.[0]?.payload as (typeof data)[number] | undefined;
-                if (!active || !row) return null;
+                if (!active || !row || row.value == null) return null;
                 return <Tip title={row.title} lines={[{ label: valueLabel, value: format(row.value) }]} />;
               }}
             />
