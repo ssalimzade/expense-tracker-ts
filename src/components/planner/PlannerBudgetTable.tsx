@@ -60,14 +60,19 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
                         {" · "}
                         {/* The one reference you act on: a plan below what Flex will
                             take that month can't cover it, so it says so. */}
-                        <span
-                          className={short ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"}
-                          title={short ? `Plan is ${gbp(due - planned)} short of the Flex repayments due` : undefined}
+                        {/* Tapping it adds the repayments to this category's plan. */}
+                        <button
+                          type="button"
+                          onClick={() => onCommit(cat, Math.round(planned + due))}
+                          className={`underline decoration-dotted underline-offset-2 hover:decoration-solid ${
+                            short ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"
+                          }`}
+                          title={`${short ? `Plan is ${gbp(due - planned)} short of the Flex repayments due. ` : ""}Tap to add ${gbp(due)} to the plan`}
+                          aria-label={`Flex due ${gbp(due)}${short ? ", plan is short of it" : ""}. Add it to the ${cat} plan`}
                         >
                           <span className="sm:hidden">Flex</span>
                           <span className="max-sm:hidden">Flex due</span> {gbp(due)}
-                          {short && <span className="sr-only"> — plan is short of it</span>}
-                        </span>
+                        </button>
                       </>
                     )}
                   </span>
@@ -93,12 +98,16 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
 }
 
 /** "The plan" title and the bar legend; sits above the plan card, outside it. */
-export function PlannerHeading({ lastMonthName }: { lastMonthName: string }) {
+export function PlannerHeading({ lastMonthName, flexFailed }: { lastMonthName: string; flexFailed?: boolean }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-2">
       <div>
         <h2 className="text-lg font-extrabold tracking-tight">The plan</h2>
-        <p className="text-xs text-gray-400">Saves as you go</p>
+        <p className="text-xs text-gray-400">
+          Saves as you go
+          {/* Without this, missing Flex figures would read as nothing due. */}
+          {flexFailed && <span className="text-[#c9584f] dark:text-[#e8938a]"> · Flex repayments couldn't load</span>}
+        </p>
       </div>
       <div className="flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400">
         <span className="flex items-center gap-1.5">

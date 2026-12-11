@@ -136,6 +136,9 @@ export default function Select({
               <button
                 key={o.value}
                 type="button"
+                // An indented child is read with its parent ("General · Travel"), so
+                // two children with the same name are still told apart.
+                aria-label={o.selectedLabel ?? o.label}
                 onClick={() => {
                   onChange(o.value);
                   setOpen(false);

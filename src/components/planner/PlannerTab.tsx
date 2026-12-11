@@ -188,7 +188,7 @@ export default function PlannerTab() {
               both columns stretch so they also end level. */}
           <div className="grid gap-x-5 gap-y-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div className={`min-w-0 ${section.show("plan")}`}>
-              <PlannerHeading lastMonthName={lastMonthName} />
+              <PlannerHeading lastMonthName={lastMonthName} flexFailed={repaymentsQuery.isError} />
             </div>
             <div className="max-lg:hidden" />
             <div className={`min-w-0 ${section.show("plan")}`}>
@@ -203,7 +203,8 @@ export default function PlannerTab() {
             />
             </div>
             <aside className={`flex flex-col gap-4 ${section.value === "plan" ? "max-lg:hidden" : ""}`}>
-              <div className={section.show("calendar")}>
+              {/* Stretches to the plan card's height, so the two columns end level. */}
+              <div className={`lg:flex-1 lg:[&>div]:h-full ${section.show("calendar")}`}>
               <PlannerCalendar
                 month={planMonth}
                 daysOff={daysOff}

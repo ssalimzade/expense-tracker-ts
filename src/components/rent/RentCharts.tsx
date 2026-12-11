@@ -18,6 +18,11 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
   const empty = months.every((m) => monthTotal(m) === 0);
   // A plan year's caption names the first month with bills set.
   const firstSet = months.find((m) => monthTotal(m) > 0);
+  const set = months.filter((m) => monthTotal(m) > 0);
+  const average = set.length ? set.reduce((s, m) => s + monthTotal(m), 0) / set.length : 0;
+  // Bills barely move month to month, so the scale starts near the cheapest
+  // month and a dashed line marks the average: what stands out is the change.
+  const zoom = set.length === months.length && set.length > 1;
   return (
     <div>
       <HeroChartHeader
@@ -26,7 +31,7 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
           empty
             ? "nothing set yet"
             : thisMonth > 0
-              ? `${gbp0(thisMonth)} this month`
+              ? `${gbp0(thisMonth)} this month${zoom ? ` · average ${gbp0(average)}, dashed` : ""}`
               : firstSet && firstSet > current
                 ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
                 : undefined
@@ -36,6 +41,8 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
         className={className}
         valueLabel="Rent & bills"
         format={gbp0}
+        zoom={zoom}
+        average={zoom ? average : undefined}
         data={months.map((m) => {
           const d = new Date(`${m}-01`);
           return {

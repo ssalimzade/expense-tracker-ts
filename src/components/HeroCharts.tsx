@@ -146,13 +146,28 @@ export function HeroBarChart({
   format,
   valueLabel,
   className = "h-28",
+  zoom = false,
+  average,
 }: {
   data: { label: string; title: string; value: number; faded?: boolean }[];
   format: (v: number) => string;
   valueLabel: string;
   className?: string;
+  /**
+   * Start the scale just below the smallest bar rather than at £0, for series
+   * that barely move (bills): a £79 swing on £2,200 is otherwise 3% of a bar.
+   * Only applies when every value is positive.
+   */
+  zoom?: boolean;
+  /** Draws a dashed line at this value, labelled as the average in the tooltip-free sense. */
+  average?: number;
 }) {
   const hasNegative = data.some((d) => d.value < 0);
+  const values = data.map((d) => d.value);
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  // Leave the smallest bar about a third of the height, on a round £50.
+  const floor = zoom && lo > 0 && hi > lo ? Math.max(0, Math.floor((lo - (hi - lo) * 0.5) / 50) * 50) : 0;
   const { ref, dismissed } = useTouchDismiss<HTMLDivElement>();
   return (
     <div ref={ref}>
@@ -160,7 +175,7 @@ export function HeroBarChart({
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 2, bottom: 0, left: 2 }} barCategoryGap="22%">
             <XAxis dataKey="label" hide />
-            <YAxis hide />
+            <YAxis hide domain={floor > 0 ? [floor, "dataMax"] : undefined} allowDataOverflow={floor > 0} />
             <Tooltip
               {...(dismissed ? { active: false } : {})}
               cursor={{ fill: "rgba(255,255,255,0.08)" }}
@@ -171,6 +186,7 @@ export function HeroBarChart({
               }}
             />
             {hasNegative && <ReferenceLine y={0} stroke="rgba(255,255,255,0.35)" />}
+            {average != null && <ReferenceLine y={average} stroke="rgba(255,255,255,0.6)" strokeDasharray="4 4" />}
             <Bar dataKey="value" radius={[4, 4, 4, 4]} isAnimationActive={false}>
               {data.map((d) => (
                 <Cell key={d.title} fill="#ffffff" fillOpacity={d.value < 0 ? 0.35 : d.faded ? 0.4 : 0.85} />
