@@ -7,12 +7,14 @@ import { SUBCATEGORIES, SUBCATEGORY_TO_CATEGORY } from "../../types/categories";
 import { currentMonthKey, gbp0 as gbp } from "../../lib/format";
 import { spendBySubcategory } from "../../lib/spend";
 import { monthsOfYear } from "../../lib/years";
+import { CHART } from "../../lib/chart";
+import { retryUnless404 } from "../../hooks/useArchive";
 import { Card } from "../common";
 import Select from "../Select";
 
 const STORAGE_KEY = "history-subcategory";
-const BAR = "#7f9cc0"; // CHART.slate
-const OVER = "#e0786f"; // CHART.bad
+const BAR = CHART.slate;
+const OVER = CHART.bad;
 const BUDGET_TICK = "#9ca3af";
 
 // A sub-category that is its category's only one (Groceries, Lunch…) can be set
@@ -47,19 +49,23 @@ const monthShort = (m: string) =>
 /**
  * One sub-category, month by month through a year: what it cost, and — where
  * it has a budget of its own — how that compares. The monthly snapshots only
- * keep main categories, so the figures come from each month's transactions,
- * by the Budget tab's rule (refunds net off).
+ * keep main categories, so most figures come from each month's transactions,
+ * by the Budget tab's rule (refunds net off). A sub-category that is its whole
+ * category reads a closed month's snapshot instead, matching the breakdown.
  */
 export default function SubcategoryYear({
   year,
   selectedMonth,
   firstMonth,
+  archived,
 }: {
   year: string;
   /** The month picked above, highlighted here. */
   selectedMonth: string;
   /** The earliest month there's data for. */
   firstMonth: string;
+  /** Months with a snapshot (closed months). */
+  archived: string[];
 }) {
   const [sub, setSub] = useState(readSaved);
   const pick = (v: string) => {
@@ -74,13 +80,17 @@ export default function SubcategoryYear({
   const current = currentMonthKey();
   const months = monthsOfYear(year).filter((m) => m >= firstMonth && m <= current);
   const parent = soleParent(sub);
+  const hasSnapshot = new Set(archived);
+  // Read from the snapshot: a closed month of a sub-category that is its whole category.
+  const fromSnapshot = (m: string) => !!parent && hasSnapshot.has(m);
 
   const txs = useQueries({
-    // A closed month's transactions barely change; keep them ten minutes rather
-    // than refetching all twelve every time the card remounts.
+    // Only the months a snapshot doesn't answer. A closed month's transactions
+    // barely change; keep them ten minutes rather than refetching on remount.
     queries: months.map((m) => ({
       queryKey: ["transactions", m],
       queryFn: () => fetchTransactions(m),
+      enabled: !fromSnapshot(m),
       staleTime: m < current ? 10 * 60_000 : undefined,
     })),
   });
@@ -88,22 +98,23 @@ export default function SubcategoryYear({
     queries: months.map((m) => ({
       queryKey: ["archive", m],
       queryFn: () => fetchArchive(m),
-      enabled: !!parent,
-      // The month in progress has no snapshot yet; a 404 is an answer.
-      retry: (count: number, err: unknown) =>
-        !String(err instanceof Error ? err.message : err).startsWith("404") && count < 3,
+      enabled: fromSnapshot(m),
+      retry: retryUnless404,
     })),
   });
 
-  const loading = txs.some((q) => q.isLoading);
-  const failed = txs.some((q) => q.isError);
+  // Each month waits on whichever source answers it, so figures don't jump.
+  const source = (i: number) => (fromSnapshot(months[i]) ? archives[i] : txs[i]);
+  const loading = months.some((_, i) => source(i).isLoading);
+  const failed = months.some((_, i) => source(i).isError);
   const rows = months.map((m, i) => {
+    if (fromSnapshot(m)) {
+      const snapshot = archives[i].data as ArchiveRow[] | undefined;
+      const snap = snapshot?.find((r) => r.Category === parent);
+      return { month: m, spent: snapshot ? snap?.["Spent (£)"] ?? 0 : null, budget: snap?.["Budget (£)"] };
+    }
     const data = txs[i].data;
-    const snap = parent ? ((archives[i].data ?? []) as ArchiveRow[]).find((r) => r.Category === parent) : undefined;
-    // Where the sub-category is its whole category, a closed month reads the
-    // snapshot — the same figure as the Category Breakdown below it.
-    const spent = snap ? snap["Spent (£)"] : data ? spendBySubcategory(data)[sub] ?? 0 : null;
-    return { month: m, spent, budget: snap?.["Budget (£)"] };
+    return { month: m, spent: data ? spendBySubcategory(data)[sub] ?? 0 : null, budget: undefined as number | undefined };
   });
   const known = rows.filter((r) => r.spent !== null) as { month: string; spent: number; budget?: number }[];
   const total = known.reduce((s, r) => s + r.spent, 0);

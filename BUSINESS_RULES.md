@@ -87,7 +87,8 @@ says £2,090").
 ## Total costs
 
 Total costs = Budget + the Rent tab's own monthly total (`rentMonthCost`).
-That total is the Rent table's month Total: rent, bills and pot set-asides.
+That total is the Rent table's month Total (rent, bills and pot set-asides),
+bar one correction.
 A pot's surplus going back to savings doesn't lower it (that's savings, not
 cheaper bills); the only correction is for a pot attached to a bill (Water),
 whose set-asides and payout would otherwise count the bill twice.

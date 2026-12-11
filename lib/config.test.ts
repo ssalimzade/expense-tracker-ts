@@ -291,10 +291,12 @@ describe("upsertSavingsRow", () => {
     expect(rows[0].ending_balance).toBe(350);
   });
 
-  it("clears an old duplicate for the month", async () => {
-    const sql = fakeSql({
-      config: { savings_data: [row("2027-01-01T00:00:00", 300), row("2027-01-01T00:00:00.000", 300)] },
-    });
-    expect(await upsertSavingsRow(sql, row("2027-01-01T00:00:00", 250))).toHaveLength(1);
+  it("stores every row's dates in one form, so a month can't get two", async () => {
+    const sql = fakeSql({ config: { savings_data: [row("2026-12-01T00:00:00.000", 30)] } });
+    const rows = await upsertSavingsRow(sql, row("2027-02-01T00:00:00.000", 300));
+    expect(rows.map((r) => [r.start_date, r.end_date])).toEqual([
+      ["2026-12-01T00:00:00", "2026-12-31T00:00:00"],
+      ["2027-02-01T00:00:00", "2027-02-28T00:00:00"],
+    ]);
   });
 });

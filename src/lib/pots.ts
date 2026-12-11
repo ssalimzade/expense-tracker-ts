@@ -202,8 +202,8 @@ export function potPending(data: RentData, key: string, month: string): number {
 }
 
 /**
- * What a month's bills cost you: your share of every item — the table's Total
- * for that month. A pot's surplus going back to savings (or a shortfall it
+ * What a month's bills cost you: your share of every item (the table's Total
+ * for that month, bar the one correction below). A pot's surplus going back to savings (or a shortfall it
  * covered) doesn't change it: that's savings' business, not a cheaper month
  * of bills.
  *

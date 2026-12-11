@@ -6,7 +6,8 @@ import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
 
 /**
  * The Rent header's minimal chart: what each month costs you, rent included —
- * the table's Total for each month, so it adds up to the headline beside it.
+ * each month's bills as `rentMonthCost` counts them, so it adds up to the
+ * headline beside it.
  */
 export function BillsHeroChart({ data, months, className }: { data: RentData; months: string[]; className?: string }) {
   const current = currentMonthKey();
@@ -15,6 +16,8 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
   const thisMonth = months.includes(current) ? monthTotal(current) : 0;
   // A year with nothing set yet would draw an empty box; say so instead.
   const empty = months.every((m) => monthTotal(m) === 0);
+  // A plan year's caption names the first month with bills set.
+  const firstSet = months.find((m) => monthTotal(m) > 0);
   return (
     <div>
       <HeroChartHeader
@@ -24,8 +27,8 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
             ? "nothing set yet"
             : thisMonth > 0
               ? `${gbp0(thisMonth)} this month`
-              : months[0] > current
-                ? `${gbp0(monthTotal(months[0]))} from ${new Date(`${months[0]}-01`).toLocaleString("en-GB", { month: "long" })}`
+              : firstSet && firstSet > current
+                ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
                 : undefined
         }
       />

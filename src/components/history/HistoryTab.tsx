@@ -162,7 +162,7 @@ export default function HistoryTab() {
           <p className="text-sm text-gray-400">Select a month above.</p>
         ) : (
           <>
-            <SubcategoryYear year={month.slice(0, 4)} selectedMonth={month} firstMonth={allMonths[0] ?? month} />
+            <SubcategoryYear year={month.slice(0, 4)} selectedMonth={month} firstMonth={allMonths[0] ?? month} archived={allMonths} />
 
             {/* Category table — same style as dashboard budget table */}
             {/* Mirrors the Budget tab's breakdown: title above the card. */}

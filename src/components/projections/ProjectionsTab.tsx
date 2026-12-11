@@ -76,9 +76,18 @@ export default function ProjectionsTab() {
         // Monthly row falls back to its own stored value.
         // The last twelve months' planned spending, per month — what a month
         // with no plan yet is taken to cost.
+        // Only months the Projections row itself would read as planned count —
+        // a days-off-only or barely-started plan isn't a month's spending.
+        const isPlanned = (budgets: Record<string, number> | undefined) =>
+          !!budgets &&
+          MAIN_CATEGORIES.filter((c) => (budgets[c] ?? 0) > 0).length / MAIN_CATEGORIES.length >= PLANNER_FILL_THRESHOLD;
         const averageMonthly = Object.values(
           recentAverage(
-            Object.fromEntries(Object.entries(planner).map(([m, v]) => [m, v?.budgets ?? {}])),
+            Object.fromEntries(
+              Object.entries(planner)
+                .filter(([, v]) => isPlanned(v?.budgets))
+                .map(([m, v]) => [m, v.budgets]),
+            ),
             addMonths(current, 1),
           ),
         ).reduce((sum, v) => sum + (v ?? 0), 0);
@@ -148,9 +157,12 @@ export default function ProjectionsTab() {
             if (existing[field] === value) return;
             saveSavings.mutate({ ...existing, [field]: value });
           } else {
+            // Before the first saved month, the new row becomes the chain's seed:
+            // it starts from the first row's opening balance, so that isn't lost.
+            const first = [...savings].sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
             const seed: Partial<SavingsRow> = {
               ...savingsMonthDates(month),
-              starting_balance: 0,
+              starting_balance: first && month < first.start_date.slice(0, 7) ? first.starting_balance : 0,
               home_contributions: 0,
               savings: 0,
               adjustments: 0,

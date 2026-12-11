@@ -67,15 +67,25 @@ function rechain(rows: Dict[]): Dict[] {
   }
   return rows;
 }
+/**
+ * One canonical shape for a savings row's dates — "YYYY-MM-01T00:00:00" to the
+ * month's last day — whatever a writer sent. Rows were once stored both with
+ * and without ".000"; normalising every row on each write means a month is
+ * always one string, so it can never end up with two rows.
+ */
+function canonicalDates(r: Dict): Dict {
+  const month = String(r.start_date ?? "").slice(0, 7);
+  const [y, m] = month.split("-").map(Number);
+  const last = String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0");
+  return { ...r, start_date: `${month}-01T00:00:00`, end_date: `${month}-${last}T00:00:00` };
+}
+
 export async function upsertSavingsRow(sql: Sql, row: Dict): Promise<Dict[]> {
-  // Matched by month, not the exact string: rows have been stored both as
-  // "…T00:00:00" and "…T00:00:00.000", and a month must never have two — so a
-  // save replaces every row for its month (clearing any old duplicate too).
-  const month = String(row.start_date ?? "").slice(0, 7);
-  const rows = (await kvGet<Dict[]>(sql, "savings_data", [])).filter(
-    (r) => String(r.start_date ?? "").slice(0, 7) !== month,
-  );
-  rows.push(row);
+  const next = canonicalDates(row);
+  const rows = (await kvGet<Dict[]>(sql, "savings_data", []))
+    .map(canonicalDates)
+    .filter((r) => r.start_date !== next.start_date);
+  rows.push(next);
   rechain(rows);
   await kvSet(sql, "savings_data", rows);
   return rows;
