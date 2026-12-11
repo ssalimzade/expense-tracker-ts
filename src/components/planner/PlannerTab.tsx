@@ -6,7 +6,6 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import type { BudgetMap } from "../../types/budget";
 import { QueryState } from "../common";
 import PlannerCalendar from "./PlannerCalendar";
-import RepaymentHints from "./RepaymentHints";
 import PlannerBudgetTable, { PlannerHeading } from "./PlannerBudgetTable";
 import { CalendarArt } from "../HeroArt";
 import { recentAverage } from "../../lib/plannerAverage";
@@ -17,7 +16,6 @@ import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
 const SECTIONS = [
   { value: "plan", label: "Plan" },
   { value: "calendar", label: "Days off" },
-  { value: "flex", label: "Flex" },
 ] as const;
 
 // Current month + the next 11 months — the planning horizon.
@@ -71,8 +69,7 @@ export default function PlannerTab() {
     1,
   ).toLocaleString("en-GB", { month: "long" });
   const average = useMemo(() => recentAverage(allBudgets, planMonth), [allBudgets, planMonth]);
-  // Flex repayments due in the plan month, per category — the Flex section's
-  // figures, shown on each plan row too so they're in view while planning.
+  // Flex repayments due in the plan month, per category, shown on each plan row.
   const repaymentsQuery = useRepayments();
   const flex = useMemo(
     () => Object.fromEntries(flexByCategory(repaymentsQuery.data ?? [], planMonth).map((r) => [r.category, r.amount])),
@@ -100,12 +97,6 @@ export default function PlannerTab() {
     else next.add(day);
     setDaysOff(next);
     persist(draft, next);
-  };
-
-  const applyHint = (category: string, amount: number) => {
-    const next = { ...draft, [category]: Math.round((draft[category] ?? 0) + amount) };
-    setDraft(next);
-    persist(next, daysOff);
   };
 
   const moveToBudget = () => {
@@ -222,9 +213,6 @@ export default function PlannerTab() {
                   if (s.bankHolidays !== bankHolidays) setBankHolidays(s.bankHolidays);
                 }}
               />
-              </div>
-              <div className={`lg:flex-1 ${section.show("flex")}`}>
-                <RepaymentHints month={planMonth} onApply={applyHint} />
               </div>
             </aside>
           </div>

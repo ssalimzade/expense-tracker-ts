@@ -4,6 +4,12 @@ import { createPortal } from "react-dom";
 export interface SelectOption {
   value: string;
   label: string;
+  /** Shown on the closed control instead of `label` — e.g. a child's parent too. */
+  selectedLabel?: string;
+  /** A child of the option above it: indented in the menu. */
+  indent?: boolean;
+  /** A parent of the indented options below it: set in a stronger weight. */
+  group?: boolean;
 }
 
 interface Props {
@@ -95,13 +101,13 @@ export default function Select({
     <>
       <button
         ref={triggerRef}
-        aria-label={ariaLabel ? `${ariaLabel}: ${selected?.label ?? placeholder}` : undefined}
+        aria-label={ariaLabel ? `${ariaLabel}: ${selected?.selectedLabel ?? selected?.label ?? placeholder}` : undefined}
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={`flex items-center justify-between gap-2 text-left ${capitalize ? "capitalize" : ""} ${className}`}
       >
         <span className={`truncate ${selected ? "" : "text-gray-400"}`}>
-          {selected ? selected.label : placeholder}
+          {selected ? selected.selectedLabel ?? selected.label : placeholder}
         </span>
         <svg
           viewBox="0 0 20 20"
@@ -134,12 +140,18 @@ export default function Select({
                   onChange(o.value);
                   setOpen(false);
                 }}
-                className={`block w-full px-3 py-1.5 text-left text-sm transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950 ${
+                className={`flex w-full items-center gap-2 py-1.5 pr-3 text-left text-sm transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950 ${
+                  o.indent ? "pl-7" : "pl-3"
+                } ${
                   o.value === value
                     ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-                    : "text-gray-700 dark:text-gray-200"
+                    : o.indent
+                      ? "text-gray-500 dark:text-gray-400"
+                      : `text-gray-700 dark:text-gray-200 ${o.group ? "font-semibold" : ""}`
                 }`}
               >
+                {/* A child hangs off a short rule, so the nesting reads at a glance. */}
+                {o.indent && <span aria-hidden className="h-px w-2.5 shrink-0 bg-gray-300 dark:bg-gray-600" />}
                 {o.label}
               </button>
             ))}
