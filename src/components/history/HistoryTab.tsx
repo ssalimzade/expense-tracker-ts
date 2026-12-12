@@ -171,7 +171,6 @@ export default function HistoryTab() {
             <Card className="overflow-hidden !p-0">
               <CategoryBreakdownTable
                 rows={rows.map((r) => ({ category: r.Category, budget: r["Budget (£)"], spent: r["Spent (£)"] }))}
-                totals={{ budget: totalBudget, spent: totalSpent }}
               />
             </Card>
           </>

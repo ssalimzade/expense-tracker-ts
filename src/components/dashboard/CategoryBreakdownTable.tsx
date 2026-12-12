@@ -12,25 +12,21 @@ const BAR = CHART.slate;
 const OVER = CHART.bad;
 
 /**
- * The category breakdown shared by Budget and History: a total tile across the
- * top, then one compact tile per category — name and share used, what was
- * spent against the budget, a progress bar, and what's left. Everything about a
- * category sits together in its own tile, at every width.
+ * The category breakdown shared by Budget and History: one slim full-width row
+ * per category — name and share used, what was spent against the budget, a
+ * progress bar, and what's left. The total lives in each tab's hero, not here.
  *
  * Budget passes an editable budget (`renderBudget`); History shows plain figures.
  */
 export default function CategoryBreakdownTable({
   rows,
   renderBudget,
-  totals,
 }: {
   rows: BreakdownRow[];
   renderBudget?: (row: BreakdownRow) => ReactNode;
-  totals?: { budget: number; spent: number };
 }) {
   return (
-    <div className="space-y-2.5 p-2.5 sm:space-y-3 sm:p-3">
-      {totals && <TotalTile budget={totals.budget} spent={totals.spent} />}
+    <div className="p-2.5 sm:p-3">
       <ul className="space-y-2">
         {rows.map((row) => (
           <Tile
@@ -48,7 +44,6 @@ export default function CategoryBreakdownTable({
 function standing(budget: number, spent: number) {
   const left = Math.round(budget - spent) || 0; // never −0
   return {
-    left,
     over: left < 0,
     text:
       left < 0
@@ -61,20 +56,12 @@ function standing(budget: number, spent: number) {
 }
 
 /** The bar: its track is the budget; past it, it fills red with a notch where the budget ran out. */
-function Progress({
-  budget,
-  spent,
-  thick = false,
-}: {
-  budget: number;
-  spent: number;
-  thick?: boolean;
-}) {
+function Progress({ budget, spent }: { budget: number; spent: number }) {
   const over = Math.round(spent - budget) > 0;
   const scale = Math.max(1, budget, spent);
   return (
     <div
-      className={`relative overflow-hidden rounded-full bg-gray-200/70 dark:bg-white/[0.07] ${thick ? "h-2.5" : "h-1.5"}`}
+      className={`relative overflow-hidden rounded-full bg-gray-200/70 dark:bg-white/[0.07] h-1.5`}
     >
       <span
         className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500"
@@ -149,40 +136,5 @@ function Tile({
         </p>
       </div>
     </li>
-  );
-}
-
-function TotalTile({ budget, spent }: { budget: number; spent: number }) {
-  const s = standing(budget, spent);
-  return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 dark:bg-white/[0.03] dark:ring-white/[0.06] sm:flex-row sm:items-center sm:gap-6 sm:p-5">
-      <div className="shrink-0">
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-          Total
-        </p>
-        <p className="mt-1 flex items-baseline gap-1 tabular-nums">
-          <span
-            className={`text-2xl font-extrabold tracking-tight ${s.over ? STATUS.over : "text-gray-900 dark:text-white"}`}
-          >
-            {gbp(spent)}
-          </span>
-          <span className="text-sm text-gray-400">of {gbp(budget)}</span>
-        </p>
-      </div>
-      <div className="flex-1">
-        <Progress budget={budget} spent={spent} thick />
-      </div>
-      <span
-        className={`w-fit shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
-          s.over
-            ? `bg-[#e0786f]/15 ${STATUS.over}`
-            : s.left > 0
-              ? `bg-[#a9c48f]/15 ${STATUS.under}`
-              : "bg-gray-200/70 text-gray-500 dark:bg-white/[0.06]"
-        }`}
-      >
-        {s.text}
-      </span>
-    </div>
   );
 }
