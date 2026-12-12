@@ -111,17 +111,18 @@ function Tile({
             </span>
           )}
         </div>
-        {/* Spent and budget as one two-part pill: what went, out of what was allowed. */}
+        {/* Spent and budget as one two-part pill: what went, out of what was allowed. Each
+            half has one width, labels left and figures right, so every row's pill lines up. */}
         <p className="flex shrink-0 items-stretch whitespace-nowrap rounded-full text-xs tabular-nums ring-1 ring-gray-200 dark:ring-white/10">
           <span
-            className={`flex items-baseline gap-1 rounded-l-full px-2 py-0.5 ${s.over ? STATUS.overChip : "bg-white dark:bg-white/[0.07]"}`}
+            className={`flex min-w-[5.5rem] items-baseline justify-between gap-1 rounded-l-full px-2 py-0.5 ${s.over ? STATUS.overChip : "bg-white dark:bg-white/[0.07]"}`}
           >
             <span className="text-[10px] text-gray-400">Spent</span>
             <span className={`font-extrabold tracking-tight ${s.over ? STATUS.over : "text-gray-900 dark:text-white"}`}>
               {gbp(spent)}
             </span>
           </span>
-          <span className="flex items-baseline gap-1 border-l border-gray-200 px-2 py-0.5 dark:border-white/10">
+          <span className="flex min-w-[4.5rem] items-baseline justify-between gap-1 border-l border-gray-200 px-2 py-0.5 dark:border-white/10">
             <span className="text-[10px] text-gray-400">of</span>
             <span className="font-medium text-gray-500 dark:text-gray-400">{budgetCell}</span>
           </span>

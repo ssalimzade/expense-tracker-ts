@@ -105,7 +105,7 @@ export default function SubcategoryYear({
   const current = currentMonthKey();
   const months = monthsOfYear(year).filter((m) => m >= firstMonth && m <= current);
   const picked = CHOICES.get(choice) ?? CHOICES.get(OPTIONS[0].value)!;
-  const { kind, name, category, title } = picked;
+  const { kind, name, title } = picked;
   const hasSnapshot = new Set(archived);
   const fromSnapshot = (m: string) => kind === "cat" && hasSnapshot.has(m);
 
@@ -187,7 +187,7 @@ export default function SubcategoryYear({
         {picker("w-full sm:w-56 lg:hidden")}
       </div>
       {showBudget && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
+        <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400 sm:gap-x-3">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-4 rounded-full" style={{ backgroundColor: BAR }} /> Spent
           </span>
@@ -195,11 +195,11 @@ export default function SubcategoryYear({
             <span className="h-2 w-4 rounded-full" style={{ backgroundColor: OVER }} /> Over budget
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-0.5 w-4 rounded" style={{ backgroundColor: BUDGET_TICK }} /> {category} budget
+            <span className="h-0.5 w-4 rounded" style={{ backgroundColor: BUDGET_TICK }} /> Budget
           </span>
           {rows.some((r) => r.month === current) && (
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-4 rounded-full opacity-50" style={{ backgroundColor: BAR }} /> So far this month
+              <span className="h-2 w-4 rounded-full opacity-50" style={{ backgroundColor: BAR }} /> {monthShort(current)} so far
             </span>
           )}
         </div>
@@ -225,31 +225,38 @@ export default function SubcategoryYear({
                 // The picked month is marked across its whole column.
                 className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 pb-1.5 pt-1 ${selected ? "bg-gray-50 dark:bg-white/5" : ""}`}
               >
-                {/* The top margin is the room for the tallest column's figure. */}
-                <div className="relative mt-5 w-full max-w-[2.5rem] flex-1">
-                  <span
-                    className={`absolute inset-x-0 whitespace-nowrap text-center text-[10px] font-semibold tabular-nums tracking-tight sm:text-xs ${
-                      over ? "text-[#c9584f] dark:text-[#e8938a]" : so ? "text-gray-400" : "text-gray-700 dark:text-gray-200"
-                    }`}
-                    // Above the bar, or above the budget dash when that's higher, so they never overlap.
-                    style={{ bottom: `calc(${Math.max(pct, budgetPct)}% + 4px)` }}
-                  >
-                    {/* Phones: a short figure to fit the column; wider: the exact one. */}
-                    <span aria-hidden className="sm:hidden">{r.spent === null ? "—" : short(r.spent)}</span>
-                    <span aria-hidden className="hidden sm:inline">{r.spent === null ? "—" : gbp(r.spent)}</span>
-                    <span className="sr-only">{r.spent === null ? "nothing recorded" : gbp(r.spent)}</span>
-                  </span>
+                {/* The top margin is the room for the highest budget's figure. */}
+                <div className={`relative w-full max-w-[2.5rem] flex-1 rounded-md bg-gray-100 dark:bg-white/[0.04] ${showBudget ? "mt-5" : "mt-1"}`}>
                   <span
                     className={`absolute inset-x-0 bottom-0 rounded-md transition-[height] duration-300 ${so ? "opacity-50" : ""}`}
                     style={{ height: `${pct}%`, backgroundColor: over ? OVER : BAR }}
                     title={`${monthShort(r.month)}: ${r.spent === null ? "—" : gbp(r.spent)}${so ? " so far" : ""}`}
                   />
+                  {/* What was spent sits low in the bar, so the budget can sit on its line. */}
+                  <span className="absolute inset-x-0 bottom-1 whitespace-nowrap text-center text-[9px] font-bold tabular-nums tracking-tight text-gray-900 dark:text-white sm:text-[11px]">
+                    {/* Phones: a short figure to fit the column; wider: the exact one. */}
+                    <span aria-hidden className="sm:hidden">{r.spent === null ? "—" : short(r.spent)}</span>
+                    <span aria-hidden className="hidden sm:inline">{r.spent === null ? "—" : gbp(r.spent)}</span>
+                    <span className="sr-only">{r.spent === null ? "nothing recorded" : `spent ${gbp(r.spent)}`}</span>
+                  </span>
                   {budgetPct > 0 && (
-                    <span
-                      className="absolute -inset-x-0.5 h-0.5 translate-y-1/2 rounded sm:-inset-x-1"
-                      style={{ bottom: `${budgetPct}%`, backgroundColor: BUDGET_TICK }}
-                      title={`${category} budget ${gbp(r.budget ?? 0)}`}
-                    />
+                    <>
+                      <span
+                        className="absolute -inset-x-0.5 h-0.5 translate-y-1/2 rounded sm:-inset-x-1"
+                        style={{ bottom: `${budgetPct}%`, backgroundColor: BUDGET_TICK }}
+                        title={`Budget ${gbp(r.budget ?? 0)}`}
+                      />
+                      {/* The budget on its line — a tag, so it still reads where the bar runs past it.
+                          Kept clear of the spent figure when the budget is tiny against the year. */}
+                      <span
+                        className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-gray-200 px-0.5 text-[9px] font-medium leading-tight tabular-nums text-gray-600 dark:bg-gray-800 dark:text-gray-300 sm:px-1 sm:text-[10px]"
+                        style={{ bottom: `max(calc(${budgetPct}% + 3px), 1.5rem)` }}
+                      >
+                        <span aria-hidden className="sm:hidden">{short(r.budget ?? 0)}</span>
+                        <span aria-hidden className="hidden sm:inline">{gbp(r.budget ?? 0)}</span>
+                        <span className="sr-only">of a {gbp(r.budget ?? 0)} budget</span>
+                      </span>
+                    </>
                   )}
                 </div>
                 <span
