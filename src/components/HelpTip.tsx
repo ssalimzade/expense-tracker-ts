@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
  *
  * - Mouse: shown while hovering it (a real mouse only — a tap's synthetic hover
  *   doesn't count).
- * - Keyboard: shown while it has focus.
+ * - Keyboard: shown while it has keyboard focus.
  * - Touch screens have no hover, so a small ⓘ sits beside the control there;
  *   tapping that shows the help. The control itself is never pressed by asking
  *   what it does.
@@ -34,7 +34,7 @@ export default function HelpTip({
     if (!r) return;
     // Under the control unless there's no room, kept inside the screen sideways.
     const above = window.innerHeight - r.bottom < 140 && r.top > 140;
-    const left = Math.max(12, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 12));
+    const left = Math.max(16, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 20));
     setPos({ top: above ? r.top - 8 : r.bottom + 8, left, above });
   };
   const hide = () => setPos(null);
@@ -59,14 +59,15 @@ export default function HelpTip({
   return (
     <span
       ref={ref}
-      className={`inline-flex items-center gap-1 ${className}`}
+      className={`inline-flex items-center gap-2 ${className}`}
       onPointerEnter={(e) => e.pointerType === "mouse" && show()}
       onPointerLeave={(e) => e.pointerType === "mouse" && hide()}
-      onFocus={show}
+      // Keyboard focus only: a tap focuses the button on Android, and that must not open it.
+      onFocus={(e) => e.target.matches(":focus-visible") && show()}
       onBlur={hide}
     >
       {cloneElement(children, { "aria-describedby": id })}
-      <span id={id} className="sr-only">
+      <span id={id} hidden>
         {text}
       </span>
       {/* Touch screens only: the way to ask without pressing the control. */}
@@ -75,9 +76,12 @@ export default function HelpTip({
         aria-label="What does this do?"
         // Opens only (focus may already have): a tap elsewhere closes it.
         onClick={show}
-        className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs text-gray-400 ring-1 ring-gray-200 [@media(pointer:coarse)]:flex dark:ring-gray-700"
+        // A 24px icon with a 40px tap area, the same solid info glyph as the cards use.
+        className="relative hidden h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-400 after:absolute after:-inset-2 hover:text-gray-200 [@media(pointer:coarse)]:flex"
       >
-        i
+        <svg viewBox="0 0 16 16" fill="currentColor" className="h-4 w-4" aria-hidden>
+          <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3.25a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM7.1 7.2h1.4a.4.4 0 0 1 .4.4v3.4h.5a.4.4 0 0 1 0 .8H6.6a.4.4 0 0 1 0-.8h.5V8H7.1a.4.4 0 0 1 0-.8Z" />
+        </svg>
       </button>
       {pos &&
         createPortal(

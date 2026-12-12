@@ -82,14 +82,15 @@ export default function CurrencyInput({
         }
       }}
       onWheel={(e) => (e.target as HTMLInputElement).blur()}
-      className={autoSize ? `absolute inset-0 w-full ${className}` : className}
+      className={autoSize ? `absolute inset-0 h-full w-full px-1 ${className}` : className}
     />
   );
   if (!autoSize) return input;
   // A hidden copy of the text sets the width; the field sits exactly over it.
+  // The padding (cancelled by negative margins) makes a bigger tap area without moving the text.
   return (
-    <span className="relative inline-block">
-      <span aria-hidden className={`invisible whitespace-pre ${className}`}>
+    <span className="relative -mx-1 -my-1 inline-block px-1 py-1">
+      <span aria-hidden className={`invisible whitespace-pre pr-0.5 ${className}`}>
         {(editing ? raw : display) || placeholder}
       </span>
       {input}

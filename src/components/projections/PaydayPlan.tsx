@@ -27,7 +27,7 @@ import MoneyInput from "../MoneyInput";
 import { evaluate, isSum, pretty } from "../../lib/formula";
 import HelpTip from "../HelpTip";
 
-/** Plain-words help for this page's Capture balances, shown on hover / long press. */
+/** Plain-words help for this page's Capture balances, shown on hover, keyboard focus, or the ⓘ on touch screens. */
 const CAPTURE_HELP =
   "Takes a snapshot of every balance on this page, and the check beside it, right now. This page then stops following the banks, so your payday plan stays exactly as you left it. It's separate from the Budget tab's capture.";
 const CAPTURED_HELP =
@@ -569,7 +569,7 @@ function PaydayMonth({
                   one press freezes the balances here and the check on the right. */}
               {pcap ? (
                 <HelpTip key="captured" text={CAPTURED_HELP} className="shrink-0">
-                <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
+                <span role="group" className="flex shrink-0 flex-wrap items-center justify-end gap-1 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
                   ✓ Captured {new Date(pcap.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}
                   {month === current && (
                     <button type="button" onClick={captureBalances} disabled={!canEdit} className="rounded-full px-2 py-0.5 text-gray-500 hover:bg-black/5 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100">

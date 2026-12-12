@@ -116,7 +116,7 @@ export default function Select({
             ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200"
             : o.indent
               ? "text-gray-500 hover:bg-gray-50 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-100"
-              : `text-gray-800 hover:bg-gray-50 dark:text-gray-100 dark:hover:bg-white/5 ${o.group ? "font-semibold" : ""}`
+              : `text-gray-800 hover:bg-gray-50 dark:text-gray-100 dark:hover:bg-white/5 font-medium`
         }`}
       >
         <span className="truncate">{o.label}</span>

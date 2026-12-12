@@ -22,7 +22,7 @@ export function HeroChartHeader({ title, note, right }: { title: string; note?: 
     <div className="mb-2 flex items-center justify-between gap-3">
       <div className="min-w-0">
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/70">{title}</p>
-        {note && <p className="mt-0.5 truncate text-sm font-semibold">{note}</p>}
+        {note && <p className="mt-0.5 line-clamp-2 text-sm font-semibold">{note}</p>}
       </div>
       {right}
     </div>

@@ -43,6 +43,7 @@ export default function CategoryBreakdownTable({
 /** Left / over / spot on, from budget and spend, in whole pounds. */
 function standing(budget: number, spent: number) {
   const left = Math.round(budget - spent) || 0; // never −0
+  if (budget <= 0 && spent <= 0) return { over: false, text: "No budget", tone: "text-gray-500" };
   return {
     over: left < 0,
     text:
@@ -56,8 +57,7 @@ function standing(budget: number, spent: number) {
 }
 
 /** The bar: its track is the budget; past it, it fills red with a notch where the budget ran out. */
-function Progress({ budget, spent }: { budget: number; spent: number }) {
-  const over = Math.round(spent - budget) > 0;
+function Progress({ budget, spent, over }: { budget: number; spent: number; over: boolean }) {
   const scale = Math.max(1, budget, spent);
   return (
     <div
@@ -95,7 +95,7 @@ function Tile({
     // Phone: name | spent, then the bar with its status right beside it. Wider: one slim line,
     // the label block a fixed width so every bar starts at the same place.
     <li className="flex flex-col gap-2 rounded-xl bg-gray-50 px-3.5 py-2.5 ring-1 ring-gray-100 transition hover:ring-gray-200 dark:bg-white/[0.03] dark:ring-white/[0.06] dark:hover:ring-white/[0.12] sm:flex-row sm:items-center sm:gap-5 sm:px-4">
-      <div className="flex min-w-0 items-center justify-between gap-3 sm:w-[22rem] sm:shrink-0">
+      <div className="flex min-w-0 items-center justify-between gap-3 sm:w-[19rem] sm:shrink-0">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
             {row.category}
@@ -127,7 +127,7 @@ function Tile({
       </div>
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <div className="flex-1">
-          <Progress budget={budget} spent={spent} />
+          <Progress budget={budget} spent={spent} over={s.over} />
         </div>
         <p
           className={`w-[4.75rem] shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${s.tone}`}

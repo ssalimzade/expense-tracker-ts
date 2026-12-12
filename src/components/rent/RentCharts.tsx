@@ -24,7 +24,7 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
   const set = months.map(monthTotal).filter((v) => v > 0);
   const zoom = set.length > 1;
   const average = zoom ? set.reduce((s, v) => s + v, 0) / set.length : 0;
-  const dashed = zoom ? `dashed: ${gbp0(average)} average` : "";
+  const avgText = zoom ? `${gbp0(average)} average` : "";
   return (
     <div>
       <HeroChartHeader
@@ -32,16 +32,27 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
         note={
           empty
             ? "nothing set yet"
-            : [
+            : (
+              <>
+                {[
                 thisMonth > 0
                   ? `${gbp0(thisMonth)} this month`
                   : firstSet && firstSet > current
                     ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
                     : "",
-                dashed,
-              ]
-                .filter(Boolean)
-                .join(" · ") || undefined
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                {avgText && (
+                  // A drawn dash, matching the chart's average line, instead of the word "dashed".
+                  <span className="whitespace-nowrap">
+                    {thisMonth > 0 || (firstSet && firstSet > current) ? " · " : ""}
+                    <span aria-hidden className="mx-1 inline-block w-4 -translate-y-1 border-t-2 border-dashed border-white/70 align-middle" />
+                    {avgText}
+                  </span>
+                )}
+              </>
+            )
         }
       />
       {!empty && <HeroBarChart

@@ -18,13 +18,13 @@ import { ACCOUNT_KEYS, effectiveBalance, isAutoSource } from "../../lib/balances
 import { addMonths } from "../../lib/savingsGoal";
 import type { Transaction } from "../../types/transaction";
 import HelpTip from "../HelpTip";
+import type { BalanceValues } from "../../api/balance";
 
-/** Plain-words help for Capture balances, shown on hover / long press. */
+/** Plain-words help for Capture balances, shown on hover, keyboard focus, or the ⓘ on touch screens. */
 const CAPTURE_HELP =
   "Takes a snapshot of every account balance right now. This month then keeps those figures, even if the banks update them later, so the month's numbers stop moving. Use it once payday's money has all moved.";
 const CAPTURED_HELP =
   "These balances are a saved snapshot, not live bank figures. Recapture takes a fresh snapshot now; Unfreeze goes back to following the banks.";
-import type { BalanceValues } from "../../api/balance";
 
 /** "2026-07" → "2026-06". */
 const prevMonthKey = (m: string) => addMonths(m, -1);
@@ -545,7 +545,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
         </div>
         {captured ? (
           <HelpTip key="captured" text={CAPTURED_HELP}>
-          <span className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
+          <span role="group" className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#8fae73] text-[10px] font-bold text-white" aria-hidden>
               ✓
             </span>

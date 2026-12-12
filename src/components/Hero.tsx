@@ -102,12 +102,12 @@ export default function Hero({
 export function HeroField({ label, value, sub, warn }: HeroFieldProps) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">{label}</p>
+      <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">{label}</p>
       <p className={`mt-0.5 text-base font-bold tabular-nums sm:text-lg ${warn ? "text-rose-100" : ""}`}>
         {warn && <span className="mr-1 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-rose-200" />}
         {value}
       </p>
-      {sub && <p className="truncate text-[11px] text-white/60">{sub}</p>}
+      {sub && <p className="text-[11px] leading-snug text-white/60">{sub}</p>}
     </div>
   );
 }
