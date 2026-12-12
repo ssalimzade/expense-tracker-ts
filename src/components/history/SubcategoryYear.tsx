@@ -197,6 +197,11 @@ export default function SubcategoryYear({
           <span className="flex items-center gap-1.5">
             <span className="h-0.5 w-4 rounded" style={{ backgroundColor: BUDGET_TICK }} /> {category} budget
           </span>
+          {rows.some((r) => r.month === current) && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-4 rounded-full opacity-50" style={{ backgroundColor: BAR }} /> So far this month
+            </span>
+          )}
         </div>
       )}
       {failed && <p className="mb-2 text-xs text-[#c9584f] dark:text-[#e8938a]">Some months couldn't load.</p>}
@@ -215,6 +220,8 @@ export default function SubcategoryYear({
             return (
               <li
                 key={r.month}
+                // Each month keeps its own column, even in a year that starts late.
+                style={{ gridColumnStart: Number(r.month.slice(5, 7)) }}
                 // The picked month is marked across its whole column.
                 className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 pb-1.5 pt-1 ${selected ? "bg-gray-50 dark:bg-white/5" : ""}`}
               >
@@ -227,7 +234,10 @@ export default function SubcategoryYear({
                     // Above the bar, or above the budget dash when that's higher, so they never overlap.
                     style={{ bottom: `calc(${Math.max(pct, budgetPct)}% + 4px)` }}
                   >
-                    {r.spent === null ? "—" : short(r.spent)}
+                    {/* Phones: a short figure to fit the column; wider: the exact one. */}
+                    <span aria-hidden className="sm:hidden">{r.spent === null ? "—" : short(r.spent)}</span>
+                    <span aria-hidden className="hidden sm:inline">{r.spent === null ? "—" : gbp(r.spent)}</span>
+                    <span className="sr-only">{r.spent === null ? "nothing recorded" : gbp(r.spent)}</span>
                   </span>
                   <span
                     className={`absolute inset-x-0 bottom-0 rounded-md transition-[height] duration-300 ${so ? "opacity-50" : ""}`}
@@ -287,5 +297,7 @@ function Stat({ label, value, sub, warn }: { label: string; value: string; sub?:
 
 /** A column's figure, short enough to sit over a narrow column: £308, £1.2k. */
 function short(n: number) {
-  return n >= 1000 ? `£${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : gbp(n);
+  const k = Math.round(n) / 1000;
+  if (Math.abs(k) < 1) return gbp(n);
+  return `£${Math.abs(k) >= 9.95 ? Math.round(k) : k.toFixed(1)}k`;
 }

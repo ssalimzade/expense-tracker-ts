@@ -43,8 +43,7 @@ export default function CategoryBreakdownTable({
 /** Left / over / spot on, from budget and spend, in whole pounds. */
 function standing(budget: number, spent: number) {
   const left = Math.round(budget - spent) || 0; // never −0
-  const quiet = "bg-gray-200/70 dark:bg-white/[0.06]";
-  if (budget <= 0 && spent <= 0) return { over: false, text: "No budget", tone: "text-gray-500", chip: quiet };
+  if (budget <= 0 && spent <= 0) return { over: false, text: "No budget", tone: STATUS.quiet, chip: STATUS.quietChip };
   return {
     over: left < 0,
     text:
@@ -53,8 +52,8 @@ function standing(budget: number, spent: number) {
         : left > 0
           ? `${gbp(left)} left`
           : "On budget",
-    tone: left < 0 ? STATUS.over : left > 0 ? STATUS.under : "text-gray-500 dark:text-gray-400",
-    chip: left < 0 ? "bg-[#e0786f]/15" : left > 0 ? "bg-[#a9c48f]/15" : quiet,
+    tone: left < 0 ? STATUS.over : left > 0 ? STATUS.under : STATUS.quiet,
+    chip: left < 0 ? STATUS.overChip : left > 0 ? STATUS.underChip : STATUS.quietChip,
   };
 }
 
@@ -105,9 +104,7 @@ function Tile({
           {pct !== null && (
             <span
               className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                s.over
-                  ? "bg-[#e0786f]/15 text-[#c9584f] dark:text-[#e8938a]"
-                  : "bg-gray-200/70 text-gray-500 dark:bg-white/[0.06] dark:text-gray-400"
+                s.over ? `${STATUS.overChip} ${STATUS.over}` : `${STATUS.quietChip} ${STATUS.quiet}`
               }`}
             >
               {pct}%
@@ -115,9 +112,9 @@ function Tile({
           )}
         </div>
         {/* Spent and budget as one two-part pill: what went, out of what was allowed. */}
-        <p className="flex shrink-0 items-stretch overflow-hidden whitespace-nowrap rounded-full text-xs tabular-nums ring-1 ring-gray-200 dark:ring-white/10">
+        <p className="flex shrink-0 items-stretch whitespace-nowrap rounded-full text-xs tabular-nums ring-1 ring-gray-200 dark:ring-white/10">
           <span
-            className={`flex items-baseline gap-1 px-2 py-0.5 ${s.over ? "bg-[#e0786f]/15" : "bg-white dark:bg-white/[0.07]"}`}
+            className={`flex items-baseline gap-1 rounded-l-full px-2 py-0.5 ${s.over ? STATUS.overChip : "bg-white dark:bg-white/[0.07]"}`}
           >
             <span className="text-[10px] text-gray-400">Spent</span>
             <span className={`font-extrabold tracking-tight ${s.over ? STATUS.over : "text-gray-900 dark:text-white"}`}>
@@ -134,9 +131,9 @@ function Tile({
         <div className="flex-1">
           <Progress budget={budget} spent={spent} over={s.over} />
         </div>
-        {/* A fixed-width chip, so every bar is the same length. */}
+        {/* A chip of one width for ordinary figures, so the bars are the same length. */}
         <p
-          className={`w-[4.75rem] shrink-0 whitespace-nowrap rounded-full py-0.5 text-center text-[11px] font-semibold tabular-nums ${s.chip} ${s.tone}`}
+          className={`min-w-[4.75rem] shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-center text-[11px] font-semibold tabular-nums ${s.chip} ${s.tone}`}
         >
           {s.text}
         </p>

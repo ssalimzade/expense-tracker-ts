@@ -57,6 +57,11 @@ export const STATUS = {
   /** The same two as fills, for charts that sit beside those figures. */
   overFill: "#e0786f",
   underFill: "#a9c48f",
+  /** Soft chips behind those figures, and a neutral one for "on budget". */
+  overChip: "bg-[#e0786f]/15",
+  underChip: "bg-[#a9c48f]/15",
+  quietChip: "bg-gray-200/70 dark:bg-white/[0.06]",
+  quiet: "text-gray-500 dark:text-gray-400",
 } as const;
 
 /** Axis label style shared by every chart. */
