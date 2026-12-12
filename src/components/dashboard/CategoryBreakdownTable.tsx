@@ -128,12 +128,12 @@ function Tile({
         <p className="flex shrink-0 items-baseline gap-x-1 whitespace-nowrap tabular-nums">
           <span className="text-xs text-gray-400">Spent</span>
           <span
-            className={`text-base font-extrabold tracking-tight ${s.over ? STATUS.over : "text-gray-900 dark:text-white"}`}
+            className={`text-sm font-extrabold tracking-tight ${s.over ? STATUS.over : "text-gray-900 dark:text-white"}`}
           >
             {gbp(spent)}
           </span>
           <span className="text-xs text-gray-400">of</span>
-          <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+          <span className="text-sm font-extrabold tracking-tight text-gray-900 dark:text-white">
             {budgetCell}
           </span>
         </p>
