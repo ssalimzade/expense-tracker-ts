@@ -44,18 +44,15 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
     <Card className="overflow-hidden !p-0">
       <CategoryBreakdownTable
         rows={MAIN_CATEGORIES.map((cat) => ({ category: cat, budget: draft[cat] ?? 0, spent: spentByCategory[cat] ?? 0 }))}
-        totals={{
-          budget: MAIN_CATEGORIES.reduce((s, c) => s + (draft[c] ?? 0), 0),
-          spent: MAIN_CATEGORIES.reduce((s, c) => s + (spentByCategory[c] ?? 0), 0),
-        }}
         renderBudget={(row) => (
           <CurrencyInput
             value={row.budget}
             onLiveChange={(n) => onChange(row.category, n)}
             onCommit={(n) => onCommit(row.category, n ?? 0)}
+            autoSize
             // An inline figure after "of", with a dotted underline that says it
             // can be changed; tap or click to edit in place.
-            className="w-14 rounded-md bg-transparent px-0.5 text-xs font-medium tabular-nums text-gray-500 underline decoration-gray-300 decoration-dotted underline-offset-2 hover:text-gray-800 focus:bg-white focus:text-gray-900 focus:no-underline focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:text-gray-400 dark:decoration-gray-600 dark:hover:text-gray-100 dark:focus:bg-gray-900 dark:focus:text-white"
+            className="rounded-md bg-transparent px-0 text-xs font-medium tabular-nums text-gray-500 underline decoration-gray-300 decoration-dotted underline-offset-2 hover:text-gray-800 focus:bg-white focus:text-gray-900 focus:no-underline focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:text-gray-400 dark:decoration-gray-600 dark:hover:text-gray-100 dark:focus:bg-gray-900 dark:focus:text-white"
           />
         )}
       />

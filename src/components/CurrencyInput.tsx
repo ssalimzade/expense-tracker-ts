@@ -11,6 +11,8 @@ interface Props {
   forceNegative?: boolean;
   className?: string;
   placeholder?: string;
+  /** Size the field to its text (for figures inline in a sentence). */
+  autoSize?: boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export default function CurrencyInput({
   forceNegative = false,
   className = "",
   placeholder = "—",
+  autoSize = false,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [raw, setRaw] = useState("");
@@ -46,7 +49,7 @@ export default function CurrencyInput({
     return forceNegative ? -Math.abs(n) : n;
   };
 
-  return (
+  const input = (
     <input
       type="text"
       inputMode="decimal"
@@ -79,7 +82,17 @@ export default function CurrencyInput({
         }
       }}
       onWheel={(e) => (e.target as HTMLInputElement).blur()}
-      className={className}
+      className={autoSize ? `absolute inset-0 w-full ${className}` : className}
     />
+  );
+  if (!autoSize) return input;
+  // A hidden copy of the text sets the width; the field sits exactly over it.
+  return (
+    <span className="relative inline-block">
+      <span aria-hidden className={`invisible whitespace-pre ${className}`}>
+        {(editing ? raw : display) || placeholder}
+      </span>
+      {input}
+    </span>
   );
 }

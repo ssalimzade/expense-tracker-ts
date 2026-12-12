@@ -143,7 +143,7 @@ function Tile({
           <Progress budget={budget} spent={spent} />
         </div>
         <p
-          className={`min-w-[4.5rem] shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${s.tone}`}
+          className={`shrink-0 whitespace-nowrap text-xs font-semibold tabular-nums ${s.tone}`}
         >
           {s.text}
         </p>
