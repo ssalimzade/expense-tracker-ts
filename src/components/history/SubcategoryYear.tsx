@@ -233,7 +233,7 @@ export default function SubcategoryYear({
                     title={`${monthShort(r.month)}: ${r.spent === null ? "—" : gbp(r.spent)}${so ? " so far" : ""}`}
                   />
                   {/* What was spent sits low in the bar, so the budget can sit on its line. */}
-                  <span className="absolute inset-x-0 bottom-1 whitespace-nowrap text-center text-[9px] font-bold tabular-nums tracking-tight text-gray-900 dark:text-white sm:text-[11px]">
+                  <span className="absolute inset-x-0 bottom-1 whitespace-nowrap text-center text-[9px] font-bold tabular-nums tracking-tight text-gray-900 [text-shadow:0_1px_2px_rgb(0_0_0/0.35)] dark:text-white sm:text-[11px]">
                     {/* Phones: a short figure to fit the column; wider: the exact one. */}
                     <span aria-hidden className="sm:hidden">{r.spent === null ? "—" : short(r.spent)}</span>
                     <span aria-hidden className="hidden sm:inline">{r.spent === null ? "—" : gbp(r.spent)}</span>
@@ -249,12 +249,12 @@ export default function SubcategoryYear({
                       {/* The budget on its line — a tag, so it still reads where the bar runs past it.
                           Kept clear of the spent figure when the budget is tiny against the year. */}
                       <span
-                        className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-gray-200 px-0.5 text-[9px] font-medium leading-tight tabular-nums text-gray-600 dark:bg-gray-800 dark:text-gray-300 sm:px-1 sm:text-[10px]"
+                        className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-gray-200 px-px text-[9px] font-medium leading-tight tabular-nums text-gray-600 ring-1 ring-black/5 dark:bg-gray-800 dark:text-gray-300 dark:ring-white/10 sm:px-1 sm:text-[10px]"
                         style={{ bottom: `max(calc(${budgetPct}% + 3px), 1.5rem)` }}
                       >
                         <span aria-hidden className="sm:hidden">{short(r.budget ?? 0)}</span>
                         <span aria-hidden className="hidden sm:inline">{gbp(r.budget ?? 0)}</span>
-                        <span className="sr-only">of a {gbp(r.budget ?? 0)} budget</span>
+                        {r.spent !== null && <span className="sr-only">of a {gbp(r.budget ?? 0)} budget</span>}
                       </span>
                     </>
                   )}

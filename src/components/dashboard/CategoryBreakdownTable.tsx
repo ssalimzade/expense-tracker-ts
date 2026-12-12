@@ -134,7 +134,7 @@ function Tile({
         </div>
         {/* A chip of one width for ordinary figures, so the bars are the same length. */}
         <p
-          className={`min-w-[4.75rem] shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-center text-[11px] font-semibold tabular-nums ${s.chip} ${s.tone}`}
+          className={`min-w-[5.25rem] shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-center text-[11px] font-semibold tabular-nums ${s.chip} ${s.tone}`}
         >
           {s.text}
         </p>
