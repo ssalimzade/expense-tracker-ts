@@ -17,7 +17,14 @@ import { diffInBills as diffInBillsFor, leftToPay as leftToPayFor, type DiffPart
 import { ACCOUNT_KEYS, effectiveBalance, isAutoSource } from "../../lib/balances";
 import { addMonths } from "../../lib/savingsGoal";
 import type { Transaction } from "../../types/transaction";
+import HelpTip, { InfoGlyph } from "../HelpTip";
 import type { BalanceValues } from "../../api/balance";
+
+/** Plain-words help for Capture balances, shown on hover, keyboard focus, or the ⓘ on touch screens. */
+const CAPTURE_HELP =
+  "Takes a snapshot of every account balance right now. This month then keeps those figures, even if the banks update them later, so the month's numbers stop moving. Use it once payday's money has all moved.";
+const CAPTURED_HELP =
+  "These balances are a saved snapshot, not live bank figures. Recapture takes a fresh snapshot now; Unfreeze goes back to following the banks.";
 
 /** "2026-07" → "2026-06". */
 const prevMonthKey = (m: string) => addMonths(m, -1);
@@ -176,9 +183,7 @@ function DiffBreakdown({
         aria-describedby={open ? panelId : undefined}
         className="pointer-events-auto absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-black/5 hover:text-gray-600 dark:hover:bg-white/10 dark:hover:text-gray-200"
       >
-        <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5">
-          <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3.25a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM7.1 7.2h1.4a.4.4 0 0 1 .4.4v3.4h.5a.4.4 0 0 1 0 .8H6.6a.4.4 0 0 1 0-.8h.5V8H7.1a.4.4 0 0 1 0-.8Z" />
-        </svg>
+        <InfoGlyph className="h-3.5 w-3.5" />
       </button>
       {open &&
         createPortal(
@@ -537,7 +542,8 @@ export default function BalanceSection({ month, figures }: { month: string; figu
           <p className="text-xs text-gray-400">{captured ? "Frozen, bank updates won't change them" : isCurrentMonth ? "Live from your banks" : "As saved for the month"}</p>
         </div>
         {captured ? (
-          <span className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
+          <HelpTip key="captured" text={CAPTURED_HELP}>
+          <span role="group" className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#8fae73] text-[10px] font-bold text-white" aria-hidden>
               ✓
             </span>
@@ -561,13 +567,14 @@ export default function BalanceSection({ month, figures }: { month: string; figu
               Unfreeze
             </button>
           </span>
+          </HelpTip>
         ) : (
           isCurrentMonth && (
+            <HelpTip key="capture" text={CAPTURE_HELP}>
             <button
               type="button"
               onClick={capture}
               disabled={save.isPending || draftMonth !== month || !accountsQuery.data}
-              title="Save every balance as it is now, so the bank's later figures never change this month"
               className="group flex items-center gap-1.5 rounded-full bg-gradient-to-br from-[#6366f1] to-[#4f46e5] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-[#4f46e5]/25 ring-1 ring-white/10 transition hover:-translate-y-px hover:shadow-lg hover:shadow-[#4f46e5]/35 active:translate-y-0 disabled:opacity-50 disabled:hover:translate-y-0"
             >
               <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
@@ -575,6 +582,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
               </svg>
               Capture balances
             </button>
+            </HelpTip>
           )
         )}
       </div>

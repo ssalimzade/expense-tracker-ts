@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { gbp0 as gbp } from "../../lib/format";
-import { STATUS } from "../../lib/chart";
+import { CHART, STATUS } from "../../lib/chart";
 
 export interface BreakdownRow {
   category: string;
@@ -8,113 +8,133 @@ export interface BreakdownRow {
   spent: number;
 }
 
-/** Share of the budget used; 999 marks spend with no budget at all. */
-export const usedPct = (budget: number, spent: number) =>
-  budget > 0 ? (spent / budget) * 100 : spent > 0 ? 999 : 0;
-
-export const usedBarColor = STATUS.bar;
+const BAR = CHART.slate;
+const OVER = CHART.bad;
 
 /**
- * The desktop category table shared by Budget and History, so the two stay
- * identical. Budget passes an editable budget cell; History shows plain figures
- * and a totals row.
+ * The category breakdown shared by Budget and History: one slim full-width row
+ * per category — name and share used, what was spent against the budget, a
+ * progress bar, and what's left. The total lives in each tab's hero, not here.
+ *
+ * Budget passes an editable budget (`renderBudget`); History shows plain figures.
  */
 export default function CategoryBreakdownTable({
   rows,
   renderBudget,
-  totals,
 }: {
   rows: BreakdownRow[];
   renderBudget?: (row: BreakdownRow) => ReactNode;
-  totals?: { budget: number; spent: number };
 }) {
-  const th = "pb-2.5 pt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-gray-400 dark:text-gray-500";
-  const num = "py-2.5 pl-4 text-right tabular-nums";
-
   return (
-    <div className="hidden overflow-x-auto md:block">
-      <table className="w-full min-w-[640px] text-sm">
-        <colgroup>
-          <col className="w-[22%]" />
-          <col className="w-[13%]" />
-          <col className="w-[13%]" />
-          <col className="w-[15%]" />
-          <col />
-        </colgroup>
-        <thead>
-          <tr className="border-b border-gray-100 dark:border-gray-800">
-            <th className={`${th} pl-6 text-left`}>Category</th>
-            <th className={`${th} pl-4 text-right`}>Budget</th>
-            <th className={`${th} pl-4 text-right`}>Spent</th>
-            <th className={`${th} pl-4 text-right`}>Remaining</th>
-            <th className={`${th} pl-10 pr-6 text-left`}>Used</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-50 dark:divide-gray-800/60">
-          {rows.map((row) => (
-            <tr key={row.category} className="transition-colors hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-              <td className="py-2.5 pl-6">
-                <span className="font-medium text-gray-800 dark:text-gray-100">{row.category}</span>
-              </td>
-              <td className={`${num} text-gray-900 dark:text-white`}>
-                {renderBudget ? renderBudget(row) : gbp(row.budget)}
-              </td>
-              <td className={`${num} text-gray-500 dark:text-gray-400`}>{gbp(row.spent)}</td>
-              <td className={num}>
-                <RemainingPill amount={row.budget - row.spent} />
-              </td>
-              <td className="py-2.5 pl-10 pr-6">
-                <UsedBar pct={usedPct(row.budget, row.spent)} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-        {totals && (
-          <tfoot>
-            <tr className="border-t border-gray-100 bg-gray-50/70 dark:border-gray-800 dark:bg-white/[0.025]">
-              <td className="py-3 pl-6 text-[11px] font-bold uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400">Total</td>
-              <td className={`${num} py-3 font-bold text-gray-900 dark:text-white`}>{gbp(totals.budget)}</td>
-              <td className={`${num} py-3 font-bold text-gray-900 dark:text-white`}>{gbp(totals.spent)}</td>
-              <td className={`${num} py-3`}>
-                <RemainingPill amount={totals.budget - totals.spent} strong />
-              </td>
-              <td className="py-3 pl-10 pr-6">
-                <UsedBar pct={usedPct(totals.budget, totals.spent)} strong />
-              </td>
-            </tr>
-          </tfoot>
-        )}
-      </table>
+    <div className="p-2.5 sm:p-3">
+      <ul className="space-y-2">
+        {rows.map((row) => (
+          <Tile
+            key={row.category}
+            row={row}
+            budgetCell={renderBudget ? renderBudget(row) : gbp(row.budget)}
+          />
+        ))}
+      </ul>
     </div>
   );
 }
 
-/** Remaining as a soft pill: green left, red over, grey when spot on. */
-function RemainingPill({ amount, strong = false }: { amount: number; strong?: boolean }) {
-  const n = Math.round(amount) || 0; // never −0
-  const tone =
-    n < 0
-      ? `bg-[#e0786f]/10 ${STATUS.over}`
-      : n > 0
-        ? `bg-[#a9c48f]/15 ${STATUS.under}`
-        : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400";
+/** Left / over / spot on, from budget and spend, in whole pounds. */
+function standing(budget: number, spent: number) {
+  const left = Math.round(budget - spent) || 0; // never −0
+  if (budget <= 0 && spent <= 0) return { over: false, text: "No budget", tone: "text-gray-500" };
+  return {
+    over: left < 0,
+    text:
+      left < 0
+        ? `${gbp(-left)} over`
+        : left > 0
+          ? `${gbp(left)} left`
+          : "On budget",
+    tone: left < 0 ? STATUS.over : left > 0 ? STATUS.under : "text-gray-400",
+  };
+}
+
+/** The bar: its track is the budget; past it, it fills red with a notch where the budget ran out. */
+function Progress({ budget, spent, over }: { budget: number; spent: number; over: boolean }) {
+  const scale = Math.max(1, budget, spent);
   return (
-    <span className={`inline-block min-w-[3.5rem] rounded-full px-2.5 py-0.5 text-center text-xs tabular-nums ${strong ? "font-bold" : "font-semibold"} ${tone}`}>
-      {n < 0 ? `−${gbp(-n)}` : gbp(n)}
-    </span>
+    <div
+      className={`relative overflow-hidden rounded-full bg-gray-200/70 dark:bg-white/[0.07] h-1.5`}
+    >
+      <span
+        className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500"
+        style={{
+          width: `${(spent / scale) * 100}%`,
+          backgroundColor: over ? OVER : BAR,
+        }}
+      />
+      {over && budget > 0 && (
+        <span
+          className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white/90 dark:bg-gray-950/80"
+          style={{ left: `${(budget / scale) * 100}%` }}
+          title={`Budget ${gbp(budget)}`}
+        />
+      )}
+    </div>
   );
 }
 
-/** Share of the budget used, as a slim bar with the percentage beside it. */
-function UsedBar({ pct, strong = false }: { pct: number; strong?: boolean }) {
+function Tile({
+  row,
+  budgetCell,
+}: {
+  row: BreakdownRow;
+  budgetCell: ReactNode;
+}) {
+  const { budget, spent } = row;
+  const s = standing(budget, spent);
+  const pct = budget > 0 ? Math.round((spent / budget) * 100) : null;
   return (
-    <div className="flex items-center gap-3">
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-        <div className={`h-full rounded-full transition-all ${usedBarColor(pct)}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+    // Phone: name | spent, then the bar with its status right beside it. Wider: one slim line,
+    // the label block a fixed width so every bar starts at the same place.
+    <li className="flex flex-col gap-2 rounded-xl bg-gray-50 px-3.5 py-2.5 ring-1 ring-gray-100 transition hover:ring-gray-200 dark:bg-white/[0.03] dark:ring-white/[0.06] dark:hover:ring-white/[0.12] sm:flex-row sm:items-center sm:gap-5 sm:px-4">
+      <div className="flex min-w-0 items-center justify-between gap-3 sm:w-[19rem] sm:shrink-0">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+            {row.category}
+          </span>
+          {pct !== null && (
+            <span
+              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                s.over
+                  ? "bg-[#e0786f]/15 text-[#c9584f] dark:text-[#e8938a]"
+                  : "bg-gray-200/70 text-gray-500 dark:bg-white/[0.06] dark:text-gray-400"
+              }`}
+            >
+              {pct}%
+            </span>
+          )}
+        </div>
+        <p className="flex shrink-0 items-baseline gap-x-1 whitespace-nowrap tabular-nums">
+          <span className="text-xs text-gray-400">Spent</span>
+          <span
+            className={`text-sm font-extrabold tracking-tight ${s.over ? STATUS.over : "text-gray-900 dark:text-white"}`}
+          >
+            {gbp(spent)}
+          </span>
+          <span className="text-xs text-gray-400">of</span>
+          <span className="text-sm font-medium text-gray-500 dark:text-gray-400">
+            {budgetCell}
+          </span>
+        </p>
       </div>
-      <span className={`w-10 shrink-0 text-right text-xs tabular-nums ${strong ? "font-semibold text-gray-600 dark:text-gray-300" : "text-gray-400"}`}>
-        {pct >= 999 ? "—" : `${pct.toFixed(0)}%`}
-      </span>
-    </div>
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="flex-1">
+          <Progress budget={budget} spent={spent} over={s.over} />
+        </div>
+        <p
+          className={`w-[4.75rem] shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${s.tone}`}
+        >
+          {s.text}
+        </p>
+      </div>
+    </li>
   );
 }

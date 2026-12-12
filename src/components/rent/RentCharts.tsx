@@ -12,12 +12,27 @@ import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
 export function BillsHeroChart({ data, months, className }: { data: RentData; months: string[]; className?: string }) {
   const current = currentMonthKey();
   const monthTotal = (m: string) => rentMonthCost(data, m);
-  // The figure beside the chart is already the average, so name this month instead.
+  // The caption names this month first, then the dashed line's average.
   const thisMonth = months.includes(current) ? monthTotal(current) : 0;
   // A year with nothing set yet would draw an empty box; say so instead.
   const empty = months.every((m) => monthTotal(m) === 0);
   // A plan year's caption names the first month with bills set.
   const firstSet = months.find((m) => monthTotal(m) > 0);
+  // Bills barely move month to month, so the scale starts near the cheapest
+  // month set and a dashed line marks the average of the bars shown: what
+  // stands out is the change. The caption always names that average.
+  // Months up to now, like the hero's own average; a year still all ahead uses every month.
+  const upToNow = months.filter((m) => m <= current && monthTotal(m) > 0);
+  const set = (upToNow.length ? upToNow : months).map(monthTotal).filter((v) => v > 0);
+  const zoom = set.length > 1;
+  const average = zoom ? set.reduce((s, v) => s + v, 0) / set.length : 0;
+  const avgText = zoom ? `${gbp0(average)} average` : "";
+  const lead =
+    thisMonth > 0
+      ? `${gbp0(thisMonth)} this month`
+      : firstSet && firstSet > current
+        ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
+        : "";
   return (
     <div>
       <HeroChartHeader
@@ -25,17 +40,27 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
         note={
           empty
             ? "nothing set yet"
-            : thisMonth > 0
-              ? `${gbp0(thisMonth)} this month`
-              : firstSet && firstSet > current
-                ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
-                : undefined
+            : lead || avgText ? (
+              <>
+                {lead}
+                {avgText && (
+                  // A drawn dash, matching the chart's average line, instead of the word "dashed".
+                  <span className="whitespace-nowrap">
+                    {lead && " · "}
+                    <span aria-hidden className="mx-1 inline-block w-4 border-t-2 border-dashed border-white/70 align-middle" />
+                    {avgText}
+                  </span>
+                )}
+              </>
+            ) : undefined
         }
       />
       {!empty && <HeroBarChart
         className={className}
         valueLabel="Rent & bills"
         format={gbp0}
+        zoom={zoom}
+        average={zoom ? average : undefined}
         data={months.map((m) => {
           const d = new Date(`${m}-01`);
           return {

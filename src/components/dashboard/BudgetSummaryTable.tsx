@@ -1,11 +1,9 @@
 import type { BudgetMap } from "../../types/budget";
-import { gbp0 as gbp } from "../../lib/format";
 import { downloadCsv } from "../../lib/csv";
 import { MAIN_CATEGORIES } from "../../types/categories";
 import { Card, ExportCsvButton, SectionHeading } from "../common";
 import CurrencyInput from "../CurrencyInput";
-import CategoryBreakdownTable, { usedBarColor } from "./CategoryBreakdownTable";
-import { STATUS } from "../../lib/chart";
+import CategoryBreakdownTable from "./CategoryBreakdownTable";
 
 interface Props {
   draft: BudgetMap;
@@ -46,57 +44,19 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
     <Card className="overflow-hidden !p-0">
       <CategoryBreakdownTable
         rows={MAIN_CATEGORIES.map((cat) => ({ category: cat, budget: draft[cat] ?? 0, spent: spentByCategory[cat] ?? 0 }))}
-        totals={{
-          budget: MAIN_CATEGORIES.reduce((s, c) => s + (draft[c] ?? 0), 0),
-          spent: MAIN_CATEGORIES.reduce((s, c) => s + (spentByCategory[c] ?? 0), 0),
-        }}
         renderBudget={(row) => (
           <CurrencyInput
             value={row.budget}
             onLiveChange={(n) => onChange(row.category, n)}
             onCommit={(n) => onCommit(row.category, n ?? 0)}
-            className="-mr-2 w-24 rounded-lg border border-transparent bg-transparent px-2 py-1 text-right tabular-nums text-gray-900 hover:border-gray-200 focus:border-gray-300 focus:outline-none dark:text-white dark:hover:border-gray-700 dark:focus:border-gray-600"
+            autoSize
+            ariaLabel={`${row.category} budget`}
+            // An inline figure after "of", with a dotted underline that says it
+            // can be changed; tap or click to edit in place.
+            className="rounded-md bg-transparent text-sm font-medium tabular-nums text-gray-500 underline decoration-gray-300 decoration-dotted underline-offset-4 hover:text-gray-800 focus:bg-white focus:text-gray-900 focus:no-underline focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:text-gray-400 dark:decoration-gray-600 dark:hover:text-gray-100 dark:focus:bg-gray-900 dark:focus:text-white"
           />
         )}
       />
-
-      {/* Mobile cards */}
-      <ul className="divide-y divide-gray-50 dark:divide-gray-800/60 md:hidden">
-        {MAIN_CATEGORIES.map((cat) => {
-          const budget = draft[cat] ?? 0;
-          const spent = spentByCategory[cat] ?? 0;
-          const remaining = budget - spent;
-          const pct = budget > 0 ? (spent / budget) * 100 : spent > 0 ? 999 : 0;
-          return (
-            <li key={cat} className="px-4 py-2.5">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-semibold text-gray-800 dark:text-gray-100">{cat}</span>
-                <CurrencyInput
-                  value={budget}
-                  onLiveChange={(n) => onChange(cat, n)}
-                  onCommit={(n) => onCommit(cat, n ?? 0)}
-                  className="w-20 rounded-lg border border-gray-200 bg-transparent px-2 py-1 text-right font-semibold text-gray-900 focus:border-indigo-400 focus:outline-none dark:border-gray-700 dark:text-white"
-                />
-              </div>
-              <div className="mt-2.5 flex items-center gap-3">
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-                  <div
-                    className={`h-full rounded-full ${usedBarColor(pct)}`}
-                    style={{ width: `${Math.min(pct, 100)}%` }}
-                  />
-                </div>
-                <span className="w-9 shrink-0 text-right text-xs tabular-nums text-gray-400">{pct > 999 ? "—" : `${pct.toFixed(0)}%`}</span>
-              </div>
-              <div className="mt-1.5 flex items-center justify-between text-xs">
-                <span className="text-gray-500 dark:text-gray-400">Spent {gbp(spent)}</span>
-                <span className={`font-semibold ${remaining < 0 ? STATUS.over : STATUS.under}`}>
-                  {gbp(remaining)} left
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
     </Card>
     </section>
   );

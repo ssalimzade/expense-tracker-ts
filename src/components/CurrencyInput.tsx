@@ -11,6 +11,10 @@ interface Props {
   forceNegative?: boolean;
   className?: string;
   placeholder?: string;
+  /** Accessible name, for a field with no visible label. */
+  ariaLabel?: string;
+  /** Size the field to its text (for figures inline in a sentence). */
+  autoSize?: boolean;
 }
 
 /**
@@ -25,6 +29,8 @@ export default function CurrencyInput({
   forceNegative = false,
   className = "",
   placeholder = "—",
+  autoSize = false,
+  ariaLabel,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [raw, setRaw] = useState("");
@@ -46,10 +52,11 @@ export default function CurrencyInput({
     return forceNegative ? -Math.abs(n) : n;
   };
 
-  return (
+  const input = (
     <input
       type="text"
       inputMode="decimal"
+      aria-label={ariaLabel}
       value={editing ? raw : display}
       placeholder={editing ? "" : placeholder}
       onFocus={(e) => {
@@ -79,7 +86,18 @@ export default function CurrencyInput({
         }
       }}
       onWheel={(e) => (e.target as HTMLInputElement).blur()}
-      className={className}
+      className={autoSize ? `absolute inset-0 h-full w-full px-1 ${className}` : className}
     />
+  );
+  if (!autoSize) return input;
+  // A hidden copy of the text sets the width; the field sits exactly over it.
+  // The padding (cancelled by negative margins) makes a bigger tap area without moving the text.
+  return (
+    <span className="relative -mx-1 -my-1 inline-block px-1 py-1">
+      <span aria-hidden className={`invisible whitespace-pre pr-0.5 ${className}`}>
+        {(editing ? raw : display) || placeholder}
+      </span>
+      {input}
+    </span>
   );
 }

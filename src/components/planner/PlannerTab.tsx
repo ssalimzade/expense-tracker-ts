@@ -6,7 +6,6 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import type { BudgetMap } from "../../types/budget";
 import { QueryState } from "../common";
 import PlannerCalendar from "./PlannerCalendar";
-import RepaymentHints from "./RepaymentHints";
 import PlannerBudgetTable, { PlannerHeading } from "./PlannerBudgetTable";
 import { CalendarArt } from "../HeroArt";
 import { recentAverage } from "../../lib/plannerAverage";
@@ -17,7 +16,6 @@ import PhoneSectionTabs, { usePhoneSection } from "../PhoneSections";
 const SECTIONS = [
   { value: "plan", label: "Plan" },
   { value: "calendar", label: "Days off" },
-  { value: "flex", label: "Flex" },
 ] as const;
 
 // Current month + the next 11 months — the planning horizon.
@@ -71,13 +69,13 @@ export default function PlannerTab() {
     1,
   ).toLocaleString("en-GB", { month: "long" });
   const average = useMemo(() => recentAverage(allBudgets, planMonth), [allBudgets, planMonth]);
-  // Flex repayments due in the plan month, per category — the Flex section's
-  // figures, shown on each plan row too so they're in view while planning.
+  // Flex repayments due in the plan month, per category, shown on each plan row.
   const repaymentsQuery = useRepayments();
-  const flex = useMemo(
-    () => Object.fromEntries(flexByCategory(repaymentsQuery.data ?? [], planMonth).map((r) => [r.category, r.amount])),
-    [repaymentsQuery.data, planMonth],
-  );
+  const flexRows = useMemo(() => flexByCategory(repaymentsQuery.data ?? [], planMonth), [repaymentsQuery.data, planMonth]);
+  const flex = useMemo(() => Object.fromEntries(flexRows.map((r) => [r.category, r.amount])), [flexRows]);
+  // Flex due in a category with no plan row (e.g. Savings) would show nowhere
+  // else, so it's listed under the plan.
+  const flexElsewhere = flexRows.filter((r) => !(MAIN_CATEGORIES as readonly string[]).includes(r.category));
 
   const persist = (nextDraft: BudgetMap, nextDaysOff: Set<number>) => {
     savePlanner.mutate({ daysOff: [...nextDaysOff], budgets: nextDraft });
@@ -100,12 +98,6 @@ export default function PlannerTab() {
     else next.add(day);
     setDaysOff(next);
     persist(draft, next);
-  };
-
-  const applyHint = (category: string, amount: number) => {
-    const next = { ...draft, [category]: Math.round((draft[category] ?? 0) + amount) };
-    setDraft(next);
-    persist(next, daysOff);
   };
 
   const moveToBudget = () => {
@@ -197,7 +189,7 @@ export default function PlannerTab() {
               both columns stretch so they also end level. */}
           <div className="grid gap-x-5 gap-y-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div className={`min-w-0 ${section.show("plan")}`}>
-              <PlannerHeading lastMonthName={lastMonthName} />
+              <PlannerHeading lastMonthName={lastMonthName} flexFailed={repaymentsQuery.isError} flexLoading={repaymentsQuery.isLoading} />
             </div>
             <div className="max-lg:hidden" />
             <div className={`min-w-0 ${section.show("plan")}`}>
@@ -209,10 +201,12 @@ export default function PlannerTab() {
               flex={flex}
               onChange={setCategory}
               onCommit={commitCategory}
+              flexElsewhere={flexElsewhere}
             />
             </div>
             <aside className={`flex flex-col gap-4 ${section.value === "plan" ? "max-lg:hidden" : ""}`}>
-              <div className={section.show("calendar")}>
+              {/* Stretches to the plan card's height, so the two columns end level. */}
+              <div className={`lg:flex-1 lg:[&>div]:h-full ${section.show("calendar")}`}>
               <PlannerCalendar
                 month={planMonth}
                 daysOff={daysOff}
@@ -222,9 +216,6 @@ export default function PlannerTab() {
                   if (s.bankHolidays !== bankHolidays) setBankHolidays(s.bankHolidays);
                 }}
               />
-              </div>
-              <div className={`lg:flex-1 ${section.show("flex")}`}>
-                <RepaymentHints month={planMonth} onApply={applyHint} />
               </div>
             </aside>
           </div>

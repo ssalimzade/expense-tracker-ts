@@ -25,7 +25,14 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import { ACTION_TONE, QueryState } from "../common";
 import MoneyInput from "../MoneyInput";
 import { evaluate, isSum, pretty } from "../../lib/formula";
+import HelpTip from "../HelpTip";
 import DebitsEditor from "./DebitsEditor";
+
+/** Plain-words help for this page's Capture balances, shown on hover, keyboard focus, or the ⓘ on touch screens. */
+const CAPTURE_HELP =
+  "Takes a snapshot of every balance on this page, and the check beside it, right now. This page then stops following the banks, so your payday plan stays exactly as you left it. It's separate from the Budget tab's capture.";
+const CAPTURED_HELP =
+  "This page shows a saved snapshot, not live bank figures, so the plan stays as you left it. Recapture takes a fresh snapshot now; Unfreeze goes back to following the banks.";
 
 const SURFACE = "rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800";
 /** One account row: name, the last day, the 1st — the same columns at every width. */
@@ -561,7 +568,8 @@ function PaydayMonth({
               {/* This page's own Capture balances, separate from the Budget tab's:
                   one press freezes the balances here and the check on the right. */}
               {pcap ? (
-                <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
+                <HelpTip key="captured" text={CAPTURED_HELP} className="shrink-0">
+                <span role="group" className="flex shrink-0 flex-wrap items-center justify-end gap-1 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
                   ✓ Captured {new Date(pcap.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}
                   {month === current && (
                     <button type="button" onClick={captureBalances} disabled={!canEdit} className="rounded-full px-2 py-0.5 text-gray-500 hover:bg-black/5 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100">
@@ -572,13 +580,14 @@ function PaydayMonth({
                     Unfreeze
                   </button>
                 </span>
+                </HelpTip>
               ) : (
                 month === current && (
+                  <HelpTip key="capture" text={CAPTURE_HELP} className="shrink-0">
                   <button
                     type="button"
                     onClick={captureBalances}
                     disabled={!canEdit}
-                    title="Save every balance as it is now, so the bank's later figures never change this month"
                     className={`flex shrink-0 items-center gap-1.5 rounded-full active:translate-y-0 disabled:opacity-50 ${ACTION_TONE.projections}`}
                   >
                     <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
@@ -586,6 +595,7 @@ function PaydayMonth({
                     </svg>
                     Capture balances
                   </button>
+                  </HelpTip>
                 )
               )}
             </div>

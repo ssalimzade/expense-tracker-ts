@@ -3,55 +3,80 @@ import { useQueries } from "@tanstack/react-query";
 import { fetchTransactions } from "../../api/transactions";
 import { fetchArchive } from "../../api/archive";
 import type { ArchiveRow } from "../../types/archive";
-import { SUBCATEGORIES, SUBCATEGORY_TO_CATEGORY } from "../../types/categories";
+import { MAIN_CATEGORIES, SUBCATEGORIES, SUBCATEGORY_TO_CATEGORY } from "../../types/categories";
 import { currentMonthKey, gbp0 as gbp } from "../../lib/format";
-import { spendBySubcategory } from "../../lib/spend";
+import { spendByCategory, spendBySubcategory } from "../../lib/spend";
 import { monthsOfYear } from "../../lib/years";
 import { CHART } from "../../lib/chart";
+import { useAllBudgets } from "../../hooks/useBudget";
 import { retryUnless404 } from "../../hooks/useArchive";
 import { Card } from "../common";
-import Select from "../Select";
+import Select, { type SelectOption } from "../Select";
 
 const STORAGE_KEY = "history-subcategory";
 const BAR = CHART.slate;
 const OVER = CHART.bad;
 const BUDGET_TICK = "#9ca3af";
 
-// A sub-category that is its category's only one (Groceries, Lunch…) can be set
-// against that category's budget; one that shares it (Going Out, Dating) can't.
-const parentCount = Object.values(SUBCATEGORY_TO_CATEGORY).reduce<Record<string, number>>(
-  (n, c) => ({ ...n, [c]: (n[c] ?? 0) + 1 }),
-  {},
-);
-const soleParent = (sub: string) => {
-  const parent = SUBCATEGORY_TO_CATEGORY[sub];
-  return parent && parentCount[parent] === 1 ? parent : undefined;
-};
+// The picker: every category as a whole (with its budget), and where a
+// category has several sub-categories, each of them indented beneath it.
+// Values are "cat:<category>" or "sub:<sub-category>" — Travel and Other are
+// both, so the kind has to be part of the value.
+const subsOf = (cat: string) => SUBCATEGORIES.filter((s) => SUBCATEGORY_TO_CATEGORY[s] === cat);
+// The sub-category named after its own category holds what isn't one of its siblings.
+const subLabel = (sub: string, cat: string) => (sub === cat ? "General" : sub);
 
-const OPTIONS = SUBCATEGORIES.map((s) => {
-  const parent = SUBCATEGORY_TO_CATEGORY[s];
-  return { value: s, label: parent && parent !== s ? `${s} · ${parent}` : s };
+type Choice = { kind: "cat" | "sub"; name: string; category: string; title: string };
+
+// One walk over the categories gives both the menu and what each value means.
+const ENTRIES: { option: SelectOption; choice: Choice }[] = MAIN_CATEGORIES.flatMap((cat) => {
+  const subs = subsOf(cat);
+  const whole = {
+    option: { value: `cat:${cat}`, label: cat },
+    choice: { kind: "cat" as const, name: cat, category: cat, title: cat },
+  };
+  if (subs.length < 2) return [whole];
+  return [
+    whole,
+    ...subs.map((sub) => {
+      const title = `${subLabel(sub, cat)} · ${cat}`;
+      return {
+        option: { value: `sub:${sub}`, label: subLabel(sub, cat), selectedLabel: title, indent: true },
+        choice: { kind: "sub" as const, name: sub, category: cat, title },
+      };
+    }),
+  ];
 });
+const OPTIONS: SelectOption[] = ENTRIES.map((e) => e.option);
+// What each value means, looked up rather than parsed back out of the string.
+const CHOICES = new Map<string, Choice>(ENTRIES.map((e) => [e.option.value, e.choice]));
 
 const readSaved = (): string => {
   try {
-    const v = localStorage.getItem(STORAGE_KEY);
-    if (v && (SUBCATEGORIES as readonly string[]).includes(v)) return v;
+    const v = localStorage.getItem(STORAGE_KEY) ?? "";
+    if (CHOICES.has(v)) return v;
+    // Saved before categories were offered: a bare sub-category name.
+    const cat = Object.prototype.hasOwnProperty.call(SUBCATEGORY_TO_CATEGORY, v) ? SUBCATEGORY_TO_CATEGORY[v] : undefined;
+    if (cat) return subsOf(cat).length > 1 ? `sub:${v}` : `cat:${cat}`;
   } catch {
     /* storage unavailable: fall back to the first */
   }
-  return SUBCATEGORIES[0];
+  return OPTIONS[0].value;
 };
 
 const monthShort = (m: string) =>
   new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "short" });
 
 /**
- * One sub-category, month by month through a year: what it cost, and — where
- * it has a budget of its own — how that compares. The monthly snapshots only
- * keep main categories, so most figures come from each month's transactions,
- * by the Budget tab's rule (refunds net off). A sub-category that is its whole
- * category reads a closed month's snapshot instead, matching the breakdown.
+ * A category, or one of its sub-categories, month by month through a year:
+ * what it cost and, for a whole category, how that compares with its budget.
+ * A whole category reads each closed month's snapshot — the same figures, and
+ * budget, as the Category Breakdown below. Sub-categories (which snapshots
+ * don't keep) and the month in progress come from transactions, by the Budget
+ * tab's rule (refunds net off within each). So a category's months match the
+ * breakdown, but needn't equal its sub-categories added up: a snapshot keeps
+ * how rows were categorised when the month closed, and a sub-category's net
+ * refund reads £0 on its own while it offsets its siblings in the category.
  */
 export default function SubcategoryYear({
   year,
@@ -67,9 +92,9 @@ export default function SubcategoryYear({
   /** Months with a snapshot (closed months). */
   archived: string[];
 }) {
-  const [sub, setSub] = useState(readSaved);
+  const [choice, setChoice] = useState(readSaved);
   const pick = (v: string) => {
-    setSub(v);
+    setChoice(v);
     try {
       localStorage.setItem(STORAGE_KEY, v);
     } catch {
@@ -79,14 +104,14 @@ export default function SubcategoryYear({
 
   const current = currentMonthKey();
   const months = monthsOfYear(year).filter((m) => m >= firstMonth && m <= current);
-  const parent = soleParent(sub);
+  const picked = CHOICES.get(choice) ?? CHOICES.get(OPTIONS[0].value)!;
+  const { kind, name, category, title } = picked;
   const hasSnapshot = new Set(archived);
-  // Read from the snapshot: a closed month of a sub-category that is its whole category.
-  const fromSnapshot = (m: string) => !!parent && hasSnapshot.has(m);
+  const fromSnapshot = (m: string) => kind === "cat" && hasSnapshot.has(m);
 
+  // Only the months a snapshot doesn't answer. A closed month's transactions
+  // barely change; keep them ten minutes rather than refetching on remount.
   const txs = useQueries({
-    // Only the months a snapshot doesn't answer. A closed month's transactions
-    // barely change; keep them ten minutes rather than refetching on remount.
     queries: months.map((m) => ({
       queryKey: ["transactions", m],
       queryFn: () => fetchTransactions(m),
@@ -104,17 +129,23 @@ export default function SubcategoryYear({
   });
 
   // Each month waits on whichever source answers it, so figures don't jump.
+  // A month with no snapshot (the one in progress) takes the saved budget.
+  const needsBudgets = kind === "cat" && months.some((m) => !fromSnapshot(m));
+  const budgets = useAllBudgets(needsBudgets);
   const source = (i: number) => (fromSnapshot(months[i]) ? archives[i] : txs[i]);
-  const loading = months.some((_, i) => source(i).isLoading);
-  const failed = months.some((_, i) => source(i).isError);
+  const loading = months.some((_, i) => source(i).isLoading) || (needsBudgets && budgets.isLoading);
+  const failed = months.some((_, i) => source(i).isError) || (needsBudgets && budgets.isError);
   const rows = months.map((m, i) => {
     if (fromSnapshot(m)) {
       const snapshot = archives[i].data as ArchiveRow[] | undefined;
-      const snap = snapshot?.find((r) => r.Category === parent);
+      const snap = snapshot?.find((r) => r.Category === name);
       return { month: m, spent: snapshot ? snap?.["Spent (£)"] ?? 0 : null, budget: snap?.["Budget (£)"] };
     }
     const data = txs[i].data;
-    return { month: m, spent: data ? spendBySubcategory(data)[sub] ?? 0 : null, budget: undefined as number | undefined };
+    const spent = data ? (kind === "cat" ? spendByCategory(data) : spendBySubcategory(data))[name] ?? 0 : null;
+    // A budget is set per category, so only a whole category is held to one.
+    const budget = kind === "cat" ? budgets.data?.[m]?.[name] : undefined;
+    return { month: m, spent, budget };
   });
   const known = rows.filter((r) => r.spent !== null) as { month: string; spent: number; budget?: number }[];
   const total = known.reduce((s, r) => s + r.spent, 0);
@@ -134,10 +165,10 @@ export default function SubcategoryYear({
       : `${gbp(total)} so far · ${gbp(avg)} a month on average${peak && peak.spent > 0 ? ` · most in ${monthShort(peak.month)}` : ""}`;
   const picker = (className: string) => (
     <Select
-      value={sub}
+      value={choice}
       onChange={pick}
       options={OPTIONS}
-      ariaLabel="Sub-category"
+      ariaLabel="Category"
       className={`rounded-2xl border-0 bg-white px-3 py-2.5 text-sm ring-1 ring-gray-200 dark:bg-gray-900 dark:ring-gray-800 ${className}`}
     />
   );
@@ -150,7 +181,7 @@ export default function SubcategoryYear({
       <div className="min-w-0">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">{sub} through {year}</h2>
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-gray-400">{title} through {year}</h2>
           <p className="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400 lg:hidden">{summary}</p>
         </div>
         {picker("w-full sm:w-56 lg:hidden")}
@@ -164,7 +195,7 @@ export default function SubcategoryYear({
             <span className="h-2 w-4 rounded-full" style={{ backgroundColor: OVER }} /> Over budget
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-3 w-0.5 rounded" style={{ backgroundColor: BUDGET_TICK }} /> {parent} budget
+            <span className="h-3 w-0.5 rounded" style={{ backgroundColor: BUDGET_TICK }} /> {category} budget
           </span>
         </div>
       )}
@@ -200,7 +231,7 @@ export default function SubcategoryYear({
                     <span
                       className="absolute -top-1 h-[1.125rem] w-0.5 -translate-x-1/2 rounded"
                       style={{ left: `${Math.min(100, (r.budget / scale) * 100)}%`, backgroundColor: BUDGET_TICK }}
-                      title={`${parent} budget ${gbp(r.budget)}`}
+                      title={`${category} budget ${gbp(r.budget)}`}
                     />
                   )}
                 </div>

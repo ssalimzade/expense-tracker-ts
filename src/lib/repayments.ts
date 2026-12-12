@@ -232,7 +232,7 @@ export function flexSchedule(repayments: Repayment[], month: string, budgetCateg
  * Flex repayments due in `month`, per category — exactly the Repayments tab's
  * month column: filtered to the month, pivoted by category, "Uncategorized"
  * left out (it's excluded from totals there), and only amounts above £0.
- * Shared by the Planner's Flex section and its plan rows, so they agree.
+ * What the Planner's plan rows show beside each category.
  */
 export function flexByCategory(repayments: Repayment[], month: string): { category: string; amount: number }[] {
   const active = filterActiveRepayments(repayments, [month]);

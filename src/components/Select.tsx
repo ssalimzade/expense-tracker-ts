@@ -4,6 +4,10 @@ import { createPortal } from "react-dom";
 export interface SelectOption {
   value: string;
   label: string;
+  /** Shown on the closed control instead of `label` — e.g. a child's parent too. */
+  selectedLabel?: string;
+  /** A child of the option above it: indented in the menu. */
+  indent?: boolean;
 }
 
 interface Props {
@@ -91,17 +95,49 @@ export default function Select({
     };
   }, [open]);
 
+  const renderOption = (o: SelectOption) => {
+    const on = o.value === value;
+    return (
+      <button
+        key={o.value}
+        type="button"
+        // An indented child is read with its parent ("General · Travel"), so
+        // two children with the same name are still told apart.
+        aria-label={o.selectedLabel ?? o.label}
+        aria-pressed={on}
+        onClick={() => {
+          onChange(o.value);
+          setOpen(false);
+        }}
+        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors ${
+          on
+            ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200"
+            : o.indent
+              ? "text-gray-500 hover:bg-gray-50 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-100"
+              : `text-gray-800 hover:bg-gray-50 dark:text-gray-100 dark:hover:bg-white/5 font-medium`
+        }`}
+      >
+        <span className="truncate">{o.label}</span>
+        {on && (
+          <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0" aria-hidden>
+            <path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clipRule="evenodd" />
+          </svg>
+        )}
+      </button>
+    );
+  };
+
   return (
     <>
       <button
         ref={triggerRef}
-        aria-label={ariaLabel ? `${ariaLabel}: ${selected?.label ?? placeholder}` : undefined}
+        aria-label={ariaLabel ? `${ariaLabel}: ${selected?.selectedLabel ?? selected?.label ?? placeholder}` : undefined}
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={`flex items-center justify-between gap-2 text-left ${capitalize ? "capitalize" : ""} ${className}`}
       >
         <span className={`truncate ${selected ? "" : "text-gray-400"}`}>
-          {selected ? selected.label : placeholder}
+          {selected ? selected.selectedLabel ?? selected.label : placeholder}
         </span>
         <svg
           viewBox="0 0 20 20"
@@ -124,28 +160,34 @@ export default function Select({
               minWidth: coords.width,
               maxHeight: coords.maxHeight,
             }}
-            className={`z-[9999] overflow-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800 ${capitalize ? "capitalize" : ""}`}
+            className={`z-[9999] overflow-auto rounded-2xl border border-gray-200 bg-white p-1 shadow-xl dark:border-gray-700 dark:bg-gray-800 ${capitalize ? "capitalize" : ""}`}
           >
-            {options.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                onClick={() => {
-                  onChange(o.value);
-                  setOpen(false);
-                }}
-                className={`block w-full px-3 py-1.5 text-left text-sm transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950 ${
-                  o.value === value
-                    ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-                    : "text-gray-700 dark:text-gray-200"
-                }`}
-              >
-                {o.label}
-              </button>
-            ))}
+            {groupOptions(options).map((g) =>
+              g.children ? (
+                // Children hang off a soft guide line, not text dashes.
+                <div key={g.children[0].value} className="ml-3.5 border-l border-gray-200 pl-1.5 dark:border-gray-700">
+                  {g.children.map((o) => renderOption(o))}
+                </div>
+              ) : (
+                renderOption(g.option)
+              ),
+            )}
           </div>,
           document.body,
         )}
     </>
   );
+}
+
+/** Runs of indented options become one group, so they can share a guide line. */
+function groupOptions(options: SelectOption[]) {
+  const out: ({ option: SelectOption; children?: undefined } | { option?: undefined; children: SelectOption[] })[] = [];
+  for (const o of options) {
+    const last = out[out.length - 1];
+    if (o.indent) {
+      if (last?.children) last.children.push(o);
+      else out.push({ children: [o] });
+    } else out.push({ option: o });
+  }
+  return out;
 }
