@@ -52,7 +52,7 @@ export default function BudgetSummaryTable({ draft, spentByCategory, onChange, o
             autoSize
             // An inline figure after "of", with a dotted underline that says it
             // can be changed; tap or click to edit in place.
-            className="rounded-md bg-transparent px-0 text-sm font-extrabold tracking-tight tabular-nums text-gray-900 underline decoration-gray-300 decoration-dotted underline-offset-4 hover:text-gray-600 focus:bg-white focus:text-gray-900 focus:no-underline focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:text-white dark:decoration-gray-600 dark:hover:text-gray-300 dark:focus:bg-gray-900 dark:focus:text-white"
+            className="rounded-md bg-transparent px-0 text-sm font-medium tabular-nums text-gray-500 underline decoration-gray-300 decoration-dotted underline-offset-4 hover:text-gray-800 focus:bg-white focus:text-gray-900 focus:no-underline focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:text-gray-400 dark:decoration-gray-600 dark:hover:text-gray-100 dark:focus:bg-gray-900 dark:focus:text-white"
           />
         )}
       />

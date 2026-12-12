@@ -133,17 +133,17 @@ function Tile({
             {gbp(spent)}
           </span>
           <span className="text-xs text-gray-400">of</span>
-          <span className="text-sm font-extrabold tracking-tight text-gray-900 dark:text-white">
+          <span className="text-sm font-medium text-gray-500 dark:text-gray-400">
             {budgetCell}
           </span>
         </p>
       </div>
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <div className="flex-1">
           <Progress budget={budget} spent={spent} />
         </div>
         <p
-          className={`shrink-0 whitespace-nowrap text-xs font-semibold tabular-nums ${s.tone}`}
+          className={`w-[4.75rem] shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${s.tone}`}
         >
           {s.text}
         </p>
