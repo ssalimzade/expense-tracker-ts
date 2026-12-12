@@ -22,7 +22,7 @@ import type { BalanceValues } from "../../api/balance";
 
 /** Plain-words help for Capture balances, shown on hover, keyboard focus, or the ⓘ on touch screens. */
 const CAPTURE_HELP =
-  "Takes a snapshot of every account balance right now. This month then keeps those figures, even if the banks update them later, so the month's numbers stop moving. Use it once payday's money has all moved.";
+  "Takes a snapshot of every account balance right now. This month then keeps those figures, even if the banks update them later, so the month's numbers stop moving. Use it on the last day of the month.";
 const CAPTURED_HELP =
   "These balances are a saved snapshot, not live bank figures. Recapture takes a fresh snapshot now; Unfreeze goes back to following the banks.";
 

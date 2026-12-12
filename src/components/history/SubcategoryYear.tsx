@@ -195,7 +195,7 @@ export default function SubcategoryYear({
             <span className="h-2 w-4 rounded-full" style={{ backgroundColor: OVER }} /> Over budget
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-3 w-0.5 rounded" style={{ backgroundColor: BUDGET_TICK }} /> {category} budget
+            <span className="h-0.5 w-4 rounded" style={{ backgroundColor: BUDGET_TICK }} /> {category} budget
           </span>
         </div>
       )}
@@ -203,50 +203,55 @@ export default function SubcategoryYear({
       {months.length === 0 ? (
         <p className="py-6 text-center text-sm text-gray-400">Nothing recorded for {year} yet.</p>
       ) : (
-        <ul className="space-y-2">
+        // Months left to right, the way time reads; each column's track is the
+        // year's biggest month, the dash across it is that month's budget.
+        <ol className="grid h-52 grid-cols-12 items-stretch gap-1 sm:h-60 sm:gap-2">
           {rows.map((r) => {
             const selected = r.month === selectedMonth;
+            const so = r.month === current;
             const over = r.budget != null && r.budget > 0 && (r.spent ?? 0) > r.budget;
+            const pct = ((r.spent ?? 0) / scale) * 100;
+            const budgetPct = r.budget != null && r.budget > 0 ? Math.min(100, (r.budget / scale) * 100) : 0;
             return (
               <li
                 key={r.month}
-                // The picked month is marked across its whole row.
-                className={`-mx-2 grid grid-cols-[2.75rem_minmax(0,1fr)_4.5rem] items-center gap-3 rounded-lg px-2 py-0.5 text-sm sm:grid-cols-[4rem_minmax(0,1fr)_6rem] ${
-                  selected ? "bg-gray-50 dark:bg-white/5" : ""
-                }`}
+                // The picked month is marked across its whole column.
+                className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 pb-1.5 pt-1 ${selected ? "bg-gray-50 dark:bg-white/5" : ""}`}
               >
-                <span className={selected ? "font-bold text-gray-900 dark:text-white" : "text-gray-600 dark:text-gray-400"}>
-                  {monthShort(r.month)}
-                  {r.month === current && <span className="sr-only"> (so far)</span>}
-                </span>
-                <div className="relative h-2.5 rounded-full bg-gray-100 dark:bg-gray-800">
+                {/* The top margin is the room for the tallest column's figure. */}
+                <div className="relative mt-5 w-full max-w-[2.5rem] flex-1">
                   <span
-                    className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-300"
-                    style={{
-                      width: `${((r.spent ?? 0) / scale) * 100}%`,
-                      backgroundColor: over ? OVER : BAR,
-                    }}
+                    className={`absolute inset-x-0 whitespace-nowrap text-center text-[10px] font-semibold tabular-nums tracking-tight sm:text-xs ${
+                      over ? "text-[#c9584f] dark:text-[#e8938a]" : so ? "text-gray-400" : "text-gray-700 dark:text-gray-200"
+                    }`}
+                    // Above the bar, or above the budget dash when that's higher, so they never overlap.
+                    style={{ bottom: `calc(${Math.max(pct, budgetPct)}% + 4px)` }}
+                  >
+                    {r.spent === null ? "—" : short(r.spent)}
+                  </span>
+                  <span
+                    className={`absolute inset-x-0 bottom-0 rounded-md transition-[height] duration-300 ${so ? "opacity-50" : ""}`}
+                    style={{ height: `${pct}%`, backgroundColor: over ? OVER : BAR }}
+                    title={`${monthShort(r.month)}: ${r.spent === null ? "—" : gbp(r.spent)}${so ? " so far" : ""}`}
                   />
-                  {r.budget != null && r.budget > 0 && (
+                  {budgetPct > 0 && (
                     <span
-                      className="absolute -top-1 h-[1.125rem] w-0.5 -translate-x-1/2 rounded"
-                      style={{ left: `${Math.min(100, (r.budget / scale) * 100)}%`, backgroundColor: BUDGET_TICK }}
-                      title={`${category} budget ${gbp(r.budget)}`}
+                      className="absolute -inset-x-0.5 h-0.5 translate-y-1/2 rounded sm:-inset-x-1"
+                      style={{ bottom: `${budgetPct}%`, backgroundColor: BUDGET_TICK }}
+                      title={`${category} budget ${gbp(r.budget ?? 0)}`}
                     />
                   )}
                 </div>
                 <span
-                  className={`text-right text-xs font-semibold tabular-nums ${
-                    over ? "text-[#c9584f] dark:text-[#e8938a]" : "text-gray-900 dark:text-white"
-                  }`}
+                  className={`text-[10px] sm:text-xs ${selected ? "font-bold text-gray-900 dark:text-white" : "text-gray-500 dark:text-gray-400"}`}
                 >
-                  {r.spent === null ? "—" : gbp(r.spent)}
-                  {r.month === current && <span className="font-normal text-gray-400"> so far</span>}
+                  {monthShort(r.month).slice(0, 3)}
+                  {so && <span className="sr-only"> (so far)</span>}
                 </span>
               </li>
             );
           })}
-        </ul>
+        </ol>
       )}
       </div>
       <aside className="hidden lg:flex lg:flex-col lg:gap-5 lg:border-l lg:border-gray-100 lg:pl-8 dark:lg:border-gray-800">
@@ -278,4 +283,9 @@ function Stat({ label, value, sub, warn }: { label: string; value: string; sub?:
       </dd>
     </div>
   );
+}
+
+/** A column's figure, short enough to sit over a narrow column: £308, £1.2k. */
+function short(n: number) {
+  return n >= 1000 ? `£${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : gbp(n);
 }
