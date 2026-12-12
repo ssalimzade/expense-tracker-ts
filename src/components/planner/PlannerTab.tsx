@@ -189,7 +189,7 @@ export default function PlannerTab() {
               both columns stretch so they also end level. */}
           <div className="grid gap-x-5 gap-y-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div className={`min-w-0 ${section.show("plan")}`}>
-              <PlannerHeading lastMonthName={lastMonthName} flexFailed={repaymentsQuery.isError} />
+              <PlannerHeading lastMonthName={lastMonthName} flexFailed={repaymentsQuery.isError} flexLoading={repaymentsQuery.isLoading} />
             </div>
             <div className="max-lg:hidden" />
             <div className={`min-w-0 ${section.show("plan")}`}>

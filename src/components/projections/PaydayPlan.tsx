@@ -26,13 +26,13 @@ import { ACTION_TONE, QueryState } from "../common";
 import MoneyInput from "../MoneyInput";
 import { evaluate, isSum, pretty } from "../../lib/formula";
 import HelpTip from "../HelpTip";
+import DebitsEditor from "./DebitsEditor";
 
 /** Plain-words help for this page's Capture balances, shown on hover, keyboard focus, or the ⓘ on touch screens. */
 const CAPTURE_HELP =
   "Takes a snapshot of every balance on this page, and the check beside it, right now. This page then stops following the banks, so your payday plan stays exactly as you left it. It's separate from the Budget tab's capture.";
 const CAPTURED_HELP =
   "This page shows a saved snapshot, not live bank figures, so the plan stays as you left it. Recapture takes a fresh snapshot now; Unfreeze goes back to following the banks.";
-import DebitsEditor from "./DebitsEditor";
 
 const SURFACE = "rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark:ring-gray-800";
 /** One account row: name, the last day, the 1st — the same columns at every width. */

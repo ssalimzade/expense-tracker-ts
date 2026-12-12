@@ -17,7 +17,7 @@ import { diffInBills as diffInBillsFor, leftToPay as leftToPayFor, type DiffPart
 import { ACCOUNT_KEYS, effectiveBalance, isAutoSource } from "../../lib/balances";
 import { addMonths } from "../../lib/savingsGoal";
 import type { Transaction } from "../../types/transaction";
-import HelpTip from "../HelpTip";
+import HelpTip, { InfoGlyph } from "../HelpTip";
 import type { BalanceValues } from "../../api/balance";
 
 /** Plain-words help for Capture balances, shown on hover, keyboard focus, or the ⓘ on touch screens. */
@@ -183,9 +183,7 @@ function DiffBreakdown({
         aria-describedby={open ? panelId : undefined}
         className="pointer-events-auto absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-black/5 hover:text-gray-600 dark:hover:bg-white/10 dark:hover:text-gray-200"
       >
-        <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5">
-          <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3.25a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM7.1 7.2h1.4a.4.4 0 0 1 .4.4v3.4h.5a.4.4 0 0 1 0 .8H6.6a.4.4 0 0 1 0-.8h.5V8H7.1a.4.4 0 0 1 0-.8Z" />
-        </svg>
+        <InfoGlyph className="h-3.5 w-3.5" />
       </button>
       {open &&
         createPortal(

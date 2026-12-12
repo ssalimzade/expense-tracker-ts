@@ -11,6 +11,8 @@ interface Props {
   forceNegative?: boolean;
   className?: string;
   placeholder?: string;
+  /** Accessible name, for a field with no visible label. */
+  ariaLabel?: string;
   /** Size the field to its text (for figures inline in a sentence). */
   autoSize?: boolean;
 }
@@ -28,6 +30,7 @@ export default function CurrencyInput({
   className = "",
   placeholder = "—",
   autoSize = false,
+  ariaLabel,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [raw, setRaw] = useState("");
@@ -53,6 +56,7 @@ export default function CurrencyInput({
     <input
       type="text"
       inputMode="decimal"
+      aria-label={ariaLabel}
       value={editing ? raw : display}
       placeholder={editing ? "" : placeholder}
       onFocus={(e) => {

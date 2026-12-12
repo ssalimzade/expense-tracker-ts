@@ -21,10 +21,18 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
   // Bills barely move month to month, so the scale starts near the cheapest
   // month set and a dashed line marks the average of the bars shown: what
   // stands out is the change. The caption always names that average.
-  const set = months.map(monthTotal).filter((v) => v > 0);
+  // Months up to now, like the hero's own average; a year still all ahead uses every month.
+  const upToNow = months.filter((m) => m <= current && monthTotal(m) > 0);
+  const set = (upToNow.length ? upToNow : months).map(monthTotal).filter((v) => v > 0);
   const zoom = set.length > 1;
   const average = zoom ? set.reduce((s, v) => s + v, 0) / set.length : 0;
   const avgText = zoom ? `${gbp0(average)} average` : "";
+  const lead =
+    thisMonth > 0
+      ? `${gbp0(thisMonth)} this month`
+      : firstSet && firstSet > current
+        ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
+        : "";
   return (
     <div>
       <HeroChartHeader
@@ -32,27 +40,19 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
         note={
           empty
             ? "nothing set yet"
-            : (
+            : lead || avgText ? (
               <>
-                {[
-                thisMonth > 0
-                  ? `${gbp0(thisMonth)} this month`
-                  : firstSet && firstSet > current
-                    ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {lead}
                 {avgText && (
                   // A drawn dash, matching the chart's average line, instead of the word "dashed".
                   <span className="whitespace-nowrap">
-                    {thisMonth > 0 || (firstSet && firstSet > current) ? " · " : ""}
-                    <span aria-hidden className="mx-1 inline-block w-4 -translate-y-1 border-t-2 border-dashed border-white/70 align-middle" />
+                    {lead && " · "}
+                    <span aria-hidden className="mx-1 inline-block w-4 border-t-2 border-dashed border-white/70 align-middle" />
                     {avgText}
                   </span>
                 )}
               </>
-            )
+            ) : undefined
         }
       />
       {!empty && <HeroBarChart

@@ -107,7 +107,7 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
 }
 
 /** "The plan" title and the bar legend; sits above the plan card, outside it. */
-export function PlannerHeading({ lastMonthName, flexFailed }: { lastMonthName: string; flexFailed?: boolean }) {
+export function PlannerHeading({ lastMonthName, flexFailed, flexLoading }: { lastMonthName: string; flexFailed?: boolean; flexLoading?: boolean }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-2">
       <div>
@@ -115,6 +115,7 @@ export function PlannerHeading({ lastMonthName, flexFailed }: { lastMonthName: s
         <p className="text-xs text-gray-400">
           Saves as you go
           {/* Without this, missing Flex figures would read as nothing due. */}
+          {flexLoading && <span> · Loading Flex…</span>}
           {flexFailed && <span className="text-[#c9584f] dark:text-[#e8938a]"> · Flex repayments couldn't load</span>}
         </p>
       </div>

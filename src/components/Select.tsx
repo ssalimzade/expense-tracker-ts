@@ -8,8 +8,6 @@ export interface SelectOption {
   selectedLabel?: string;
   /** A child of the option above it: indented in the menu. */
   indent?: boolean;
-  /** A parent of the indented options below it: set in a stronger weight. */
-  group?: boolean;
 }
 
 interface Props {

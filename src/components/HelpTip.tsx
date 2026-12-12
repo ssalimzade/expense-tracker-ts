@@ -26,6 +26,7 @@ export default function HelpTip({
 }) {
   const id = useId();
   const ref = useRef<HTMLSpanElement>(null);
+  const infoRef = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; above: boolean } | null>(null);
   const width = typeof window === "undefined" ? 288 : Math.min(288, window.innerWidth - 24);
 
@@ -63,7 +64,9 @@ export default function HelpTip({
       onPointerEnter={(e) => e.pointerType === "mouse" && show()}
       onPointerLeave={(e) => e.pointerType === "mouse" && hide()}
       // Keyboard focus only: a tap focuses the button on Android, and that must not open it.
-      onFocus={(e) => e.target.matches(":focus-visible") && show()}
+      onFocus={(e) => keyboardFocus(e.target) && show()}
+      // Pressing anything inside other than the ⓘ (Recapture, Unfreeze…) is an answer, not a question.
+      onClickCapture={(e) => !infoRef.current?.contains(e.target as Node) && hide()}
       onBlur={hide}
     >
       {cloneElement(children, { "aria-describedby": id })}
@@ -75,13 +78,12 @@ export default function HelpTip({
         type="button"
         aria-label="What does this do?"
         // Opens only (focus may already have): a tap elsewhere closes it.
-        onClick={show}
+        ref={infoRef}
+        onClick={() => (pos ? hide() : show())}
         // A 24px icon with a 40px tap area, the same solid info glyph as the cards use.
-        className="relative hidden h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-400 after:absolute after:-inset-2 hover:text-gray-200 [@media(pointer:coarse)]:flex"
+        className="relative hidden h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-400 after:absolute after:-inset-2 hover:text-gray-200 [@media(any-pointer:coarse)]:flex"
       >
-        <svg viewBox="0 0 16 16" fill="currentColor" className="h-4 w-4" aria-hidden>
-          <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3.25a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM7.1 7.2h1.4a.4.4 0 0 1 .4.4v3.4h.5a.4.4 0 0 1 0 .8H6.6a.4.4 0 0 1 0-.8h.5V8H7.1a.4.4 0 0 1 0-.8Z" />
-        </svg>
+        <InfoGlyph className="h-4 w-4" />
       </button>
       {pos &&
         createPortal(
@@ -95,5 +97,23 @@ export default function HelpTip({
           document.body,
         )}
     </span>
+  );
+}
+
+/** Focus that came from the keyboard; older engines without :focus-visible count every focus. */
+function keyboardFocus(el: EventTarget) {
+  try {
+    return (el as Element).matches(":focus-visible");
+  } catch {
+    return true;
+  }
+}
+
+/** The solid "i in a circle" used for every help button. */
+export function InfoGlyph({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden>
+      <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3.25a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM7.1 7.2h1.4a.4.4 0 0 1 .4.4v3.4h.5a.4.4 0 0 1 0 .8H6.6a.4.4 0 0 1 0-.8h.5V8H7.1a.4.4 0 0 1 0-.8Z" />
+    </svg>
   );
 }

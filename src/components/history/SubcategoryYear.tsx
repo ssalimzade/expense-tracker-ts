@@ -32,7 +32,7 @@ type Choice = { kind: "cat" | "sub"; name: string; category: string; title: stri
 const ENTRIES: { option: SelectOption; choice: Choice }[] = MAIN_CATEGORIES.flatMap((cat) => {
   const subs = subsOf(cat);
   const whole = {
-    option: { value: `cat:${cat}`, label: cat, group: subs.length > 1 },
+    option: { value: `cat:${cat}`, label: cat },
     choice: { kind: "cat" as const, name: cat, category: cat, title: cat },
   };
   if (subs.length < 2) return [whole];
