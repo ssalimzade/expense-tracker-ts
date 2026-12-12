@@ -60,8 +60,6 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
                     {due > 0 && (
                       <>
                         {" · "}
-                        {/* The one reference you act on: a plan below what Flex will
-                            take that month can't cover it, so it says so. */}
                         {/* Information only: what Flex will take from this category this month. */}
                         <span
                           className={short ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"}

@@ -16,10 +16,11 @@ export function useBudget(month: string) {
   });
 }
 
-export function useAllBudgets() {
+export function useAllBudgets(enabled = true) {
   return useQuery({
     queryKey: ["budgets", "all"],
     queryFn: fetchAllBudgets,
+    enabled,
   });
 }
 

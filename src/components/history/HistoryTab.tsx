@@ -4,9 +4,8 @@ import { useArchiveMonths, useArchive, useAllArchives } from "../../hooks/useArc
 import { recomputeArchive } from "../../api/archive";
 import { Card, QueryState, SectionHeading } from "../common";
 import { gbp0 as gbp, formatMonthLabel } from "../../lib/format";
-import { STATUS } from "../../lib/chart";
 import { HeroChartHeader, HeroLineChart } from "../HeroCharts";
-import CategoryBreakdownTable, { usedBarColor } from "../dashboard/CategoryBreakdownTable";
+import CategoryBreakdownTable from "../dashboard/CategoryBreakdownTable";
 import Hero, { HeroProgress } from "../Hero";
 import YearSwitch from "../YearSwitch";
 import { RewindClockArt, IN_COLUMN } from "../HeroArt";
@@ -174,46 +173,6 @@ export default function HistoryTab() {
                 rows={rows.map((r) => ({ category: r.Category, budget: r["Budget (£)"], spent: r["Spent (£)"] }))}
                 totals={{ budget: totalBudget, spent: totalSpent }}
               />
-
-              {/* Mobile cards */}
-              <ul className="divide-y divide-gray-50 dark:divide-gray-800/60 md:hidden">
-                {rows.map((row, i) => {
-                  const rem = row["Remaining (£)"];
-                  const pct = row["Budget (£)"] > 0
-                    ? (row["Spent (£)"] / row["Budget (£)"]) * 100
-                    : row["Spent (£)"] > 0 ? 999 : 0;
-                  return (
-                    <li key={i} className="px-4 py-2.5">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="font-semibold text-gray-800 dark:text-gray-100">{row.Category}</span>
-                        <span className="font-semibold text-gray-900 dark:text-white">{gbp(row["Budget (£)"])}</span>
-                      </div>
-                      <div className="mt-2.5 flex items-center gap-3">
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-                          <div
-                            className={`h-full rounded-full ${usedBarColor(pct)}`}
-                            style={{ width: `${Math.min(pct, 100)}%` }}
-                          />
-                        </div>
-                        <span className="w-9 shrink-0 text-right text-xs tabular-nums text-gray-400">{pct > 999 ? "—" : `${pct.toFixed(0)}%`}</span>
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between text-xs">
-                        <span className="text-gray-500 dark:text-gray-400">Spent {gbp(row["Spent (£)"])}</span>
-                        <span className={`font-semibold ${rem < 0 ? STATUS.over : STATUS.under}`}>
-                          {gbp(rem)} left
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-                <li className="flex items-center justify-between border-t-2 border-gray-200 px-4 py-3 text-sm font-bold dark:border-gray-700">
-                  <span className="uppercase tracking-wider text-gray-900 dark:text-white">Total</span>
-                  <span className="flex items-center gap-3">
-                    <span className="text-gray-500 dark:text-gray-400">Spent {gbp(totalSpent)}</span>
-                    <span className={totalRemaining < 0 ? STATUS.over : STATUS.under}>Left {gbp(totalRemaining)}</span>
-                  </span>
-                </li>
-              </ul>
             </Card>
           </>
         )}

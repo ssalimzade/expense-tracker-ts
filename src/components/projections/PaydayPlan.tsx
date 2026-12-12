@@ -568,7 +568,7 @@ function PaydayMonth({
               {/* This page's own Capture balances, separate from the Budget tab's:
                   one press freezes the balances here and the check on the right. */}
               {pcap ? (
-                <HelpTip text={CAPTURED_HELP} className="shrink-0">
+                <HelpTip key="captured" text={CAPTURED_HELP} className="shrink-0">
                 <span className="flex shrink-0 flex-wrap items-center justify-end gap-1 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
                   ✓ Captured {new Date(pcap.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}
                   {month === current && (
@@ -583,7 +583,7 @@ function PaydayMonth({
                 </HelpTip>
               ) : (
                 month === current && (
-                  <HelpTip text={CAPTURE_HELP} className="shrink-0">
+                  <HelpTip key="capture" text={CAPTURE_HELP} className="shrink-0">
                   <button
                     type="button"
                     onClick={captureBalances}

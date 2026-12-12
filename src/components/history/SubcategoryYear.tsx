@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { fetchTransactions } from "../../api/transactions";
 import { fetchArchive } from "../../api/archive";
@@ -108,8 +108,6 @@ export default function SubcategoryYear({
   const { kind, name, category, title } = picked;
   const hasSnapshot = new Set(archived);
   const fromSnapshot = (m: string) => kind === "cat" && hasSnapshot.has(m);
-  // The month in progress has no snapshot: its budget is the saved one.
-  const budgets = useAllBudgets();
 
   // Only the months a snapshot doesn't answer. A closed month's transactions
   // barely change; keep them ten minutes rather than refetching on remount.
@@ -131,27 +129,24 @@ export default function SubcategoryYear({
   });
 
   // Each month waits on whichever source answers it, so figures don't jump.
+  // A month with no snapshot (the one in progress) takes the saved budget.
   const needsBudgets = kind === "cat" && months.some((m) => !fromSnapshot(m));
+  const budgets = useAllBudgets(needsBudgets);
   const source = (i: number) => (fromSnapshot(months[i]) ? archives[i] : txs[i]);
   const loading = months.some((_, i) => source(i).isLoading) || (needsBudgets && budgets.isLoading);
   const failed = months.some((_, i) => source(i).isError) || (needsBudgets && budgets.isError);
-  const rows = useMemo(
-    () =>
-      months.map((m, i) => {
-        if (fromSnapshot(m)) {
-          const snapshot = archives[i].data as ArchiveRow[] | undefined;
-          const snap = snapshot?.find((r) => r.Category === name);
-          return { month: m, spent: snapshot ? snap?.["Spent (£)"] ?? 0 : null, budget: snap?.["Budget (£)"] };
-        }
-        const data = txs[i].data;
-        const spent = data ? (kind === "cat" ? spendByCategory(data) : spendBySubcategory(data))[name] ?? 0 : null;
-        // A budget is set per category, so only a whole category is held to one.
-        const budget = kind === "cat" ? budgets.data?.[m]?.[name] : undefined;
-        return { month: m, spent, budget };
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [choice, months.join(), archives.map((q) => q.dataUpdatedAt).join(), txs.map((q) => q.dataUpdatedAt).join(), budgets.dataUpdatedAt, archived.join()],
-  );
+  const rows = months.map((m, i) => {
+    if (fromSnapshot(m)) {
+      const snapshot = archives[i].data as ArchiveRow[] | undefined;
+      const snap = snapshot?.find((r) => r.Category === name);
+      return { month: m, spent: snapshot ? snap?.["Spent (£)"] ?? 0 : null, budget: snap?.["Budget (£)"] };
+    }
+    const data = txs[i].data;
+    const spent = data ? (kind === "cat" ? spendByCategory(data) : spendBySubcategory(data))[name] ?? 0 : null;
+    // A budget is set per category, so only a whole category is held to one.
+    const budget = kind === "cat" ? budgets.data?.[m]?.[name] : undefined;
+    return { month: m, spent, budget };
+  });
   const known = rows.filter((r) => r.spent !== null) as { month: string; spent: number; budget?: number }[];
   const total = known.reduce((s, r) => s + r.spent, 0);
   // The month in progress counts towards the total, but not the average or the

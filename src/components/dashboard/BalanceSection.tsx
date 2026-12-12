@@ -544,7 +544,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
           <p className="text-xs text-gray-400">{captured ? "Frozen, bank updates won't change them" : isCurrentMonth ? "Live from your banks" : "As saved for the month"}</p>
         </div>
         {captured ? (
-          <HelpTip text={CAPTURED_HELP}>
+          <HelpTip key="captured" text={CAPTURED_HELP}>
           <span className="flex items-center gap-2 rounded-full bg-[#8fae73]/10 py-1 pl-2.5 pr-1 text-xs font-semibold text-[#5d7a45] ring-1 ring-[#8fae73]/40 dark:text-[#a9c48f]">
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#8fae73] text-[10px] font-bold text-white" aria-hidden>
               ✓
@@ -572,7 +572,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
           </HelpTip>
         ) : (
           isCurrentMonth && (
-            <HelpTip text={CAPTURE_HELP}>
+            <HelpTip key="capture" text={CAPTURE_HELP}>
             <button
               type="button"
               onClick={capture}

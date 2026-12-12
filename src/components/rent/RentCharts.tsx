@@ -9,29 +9,22 @@ import { HeroBarChart, HeroChartHeader } from "../HeroCharts";
  * each month's bills as `rentMonthCost` counts them, so it adds up to the
  * headline beside it.
  */
-export function BillsHeroChart({
-  data,
-  months,
-  average,
-  className,
-}: {
-  data: RentData;
-  months: string[];
-  /** The hero's own "a month on average", so the dashed line is that same figure. */
-  average: number;
-  className?: string;
-}) {
+export function BillsHeroChart({ data, months, className }: { data: RentData; months: string[]; className?: string }) {
   const current = currentMonthKey();
   const monthTotal = (m: string) => rentMonthCost(data, m);
-  // The figure beside the chart is already the average, so name this month instead.
+  // The caption names this month first, then the dashed line's average.
   const thisMonth = months.includes(current) ? monthTotal(current) : 0;
   // A year with nothing set yet would draw an empty box; say so instead.
   const empty = months.every((m) => monthTotal(m) === 0);
   // A plan year's caption names the first month with bills set.
   const firstSet = months.find((m) => monthTotal(m) > 0);
   // Bills barely move month to month, so the scale starts near the cheapest
-  // month set and a dashed line marks the average: what stands out is the change.
-  const zoom = months.filter((m) => monthTotal(m) > 0).length > 1 && average > 0;
+  // month set and a dashed line marks the average of the bars shown: what
+  // stands out is the change. The caption always names that average.
+  const set = months.map(monthTotal).filter((v) => v > 0);
+  const zoom = set.length > 1;
+  const average = zoom ? set.reduce((s, v) => s + v, 0) / set.length : 0;
+  const dashed = zoom ? `dashed: ${gbp0(average)} average` : "";
   return (
     <div>
       <HeroChartHeader
@@ -39,11 +32,16 @@ export function BillsHeroChart({
         note={
           empty
             ? "nothing set yet"
-            : thisMonth > 0
-              ? `${gbp0(thisMonth)} this month${zoom ? " · dashed line: average" : ""}`
-              : firstSet && firstSet > current
-                ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
-                : undefined
+            : [
+                thisMonth > 0
+                  ? `${gbp0(thisMonth)} this month`
+                  : firstSet && firstSet > current
+                    ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
+                    : "",
+                dashed,
+              ]
+                .filter(Boolean)
+                .join(" · ") || undefined
         }
       />
       {!empty && <HeroBarChart
