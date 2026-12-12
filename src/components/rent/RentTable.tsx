@@ -750,9 +750,12 @@ export default function RentTable({ data, months, onOpenMatch }: Props) {
                       );
                     }
                     const note = splitNote(month, it);
+                    const slot = !!note || canSplit(it.key);
                     return (
                       <td key={it.key} className={`px-3 py-2 ${potTint}`}>
-                        <div className="flex flex-col items-center">
+                        {/* With the note slot below, nudge down by half of it so the
+                            amount lines up with the plain cells beside it. */}
+                        <div className={`flex flex-col items-center ${slot ? "translate-y-[0.4375rem]" : ""}`}>
                           <div className="flex items-center justify-center gap-1.5">
                             <MoneyInput
                               value={share(month, it.key)}
@@ -769,7 +772,7 @@ export default function RentTable({ data, months, onOpenMatch }: Props) {
                             />
                           </div>
                           {/* Split-able columns keep the slot so rows don't jump on hover. */}
-                          {(note || canSplit(it.key)) && <div className="flex h-3.5 items-center">{note}</div>}
+                          {slot && <div className="flex h-3.5 items-center">{note}</div>}
                         </div>
                       </td>
                     );

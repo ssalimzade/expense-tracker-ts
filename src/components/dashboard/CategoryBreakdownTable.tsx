@@ -43,7 +43,7 @@ export default function CategoryBreakdownTable({
 /** Left / over / spot on, from budget and spend, in whole pounds. */
 function standing(budget: number, spent: number) {
   const left = Math.round(budget - spent) || 0; // never −0
-  if (budget <= 0 && spent <= 0) return { over: false, text: "No budget", tone: "text-gray-500" };
+  if (budget <= 0 && spent <= 0) return { over: false, text: "No budget", tone: STATUS.quiet, chip: STATUS.quietChip };
   return {
     over: left < 0,
     text:
@@ -52,7 +52,8 @@ function standing(budget: number, spent: number) {
         : left > 0
           ? `${gbp(left)} left`
           : "On budget",
-    tone: left < 0 ? STATUS.over : left > 0 ? STATUS.under : "text-gray-400",
+    tone: left < 0 ? STATUS.over : left > 0 ? STATUS.under : STATUS.quiet,
+    chip: left < 0 ? STATUS.overChip : left > 0 ? STATUS.underChip : STATUS.quietChip,
   };
 }
 
@@ -95,7 +96,7 @@ function Tile({
     // Phone: name | spent, then the bar with its status right beside it. Wider: one slim line,
     // the label block a fixed width so every bar starts at the same place.
     <li className="flex flex-col gap-2 rounded-xl bg-gray-50 px-3.5 py-2.5 ring-1 ring-gray-100 transition hover:ring-gray-200 dark:bg-white/[0.03] dark:ring-white/[0.06] dark:hover:ring-white/[0.12] sm:flex-row sm:items-center sm:gap-5 sm:px-4">
-      <div className="flex min-w-0 items-center justify-between gap-3 sm:w-[19rem] sm:shrink-0">
+      <div className="flex min-w-0 items-center justify-between gap-3 sm:w-[21rem] sm:shrink-0">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
             {row.category}
@@ -103,34 +104,36 @@ function Tile({
           {pct !== null && (
             <span
               className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                s.over
-                  ? "bg-[#e0786f]/15 text-[#c9584f] dark:text-[#e8938a]"
-                  : "bg-gray-200/70 text-gray-500 dark:bg-white/[0.06] dark:text-gray-400"
+                s.over ? `${STATUS.overChip} ${STATUS.over}` : `${STATUS.quietChip} ${STATUS.quiet}`
               }`}
             >
               {pct}%
             </span>
           )}
         </div>
-        <p className="flex shrink-0 items-baseline gap-x-1 whitespace-nowrap tabular-nums">
-          <span className="text-xs text-gray-400">Spent</span>
+        {/* Spent and budget as one two-part pill: what went, out of what was allowed. */}
+        <p className="flex shrink-0 items-stretch whitespace-nowrap rounded-full text-xs tabular-nums ring-1 ring-gray-200 dark:ring-white/10">
           <span
-            className={`text-sm font-extrabold tracking-tight ${s.over ? STATUS.over : "text-gray-900 dark:text-white"}`}
+            className={`flex items-baseline gap-1 rounded-l-full px-2 py-0.5 ${s.over ? STATUS.overChip : "bg-white dark:bg-white/[0.07]"}`}
           >
-            {gbp(spent)}
+            <span className="text-[10px] text-gray-400">Spent</span>
+            <span className={`font-extrabold tracking-tight ${s.over ? STATUS.over : "text-gray-900 dark:text-white"}`}>
+              {gbp(spent)}
+            </span>
           </span>
-          <span className="text-xs text-gray-400">of</span>
-          <span className="text-sm font-medium text-gray-500 dark:text-gray-400">
-            {budgetCell}
+          <span className="flex items-baseline gap-1 border-l border-gray-200 px-2 py-0.5 dark:border-white/10">
+            <span className="text-[10px] text-gray-400">of</span>
+            <span className="font-medium text-gray-500 dark:text-gray-400">{budgetCell}</span>
           </span>
         </p>
       </div>
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <div className="flex-1">
           <Progress budget={budget} spent={spent} over={s.over} />
         </div>
+        {/* A chip of one width for ordinary figures, so the bars are the same length. */}
         <p
-          className={`w-[4.75rem] shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${s.tone}`}
+          className={`min-w-[4.75rem] shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-center text-[11px] font-semibold tabular-nums ${s.chip} ${s.tone}`}
         >
           {s.text}
         </p>
