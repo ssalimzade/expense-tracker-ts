@@ -122,10 +122,11 @@ function Tile({
               {gbp(spent)}
             </span>
           </span>
-          <span className="flex min-w-[4.5rem] items-baseline justify-between gap-1 border-l border-gray-200 px-2 py-0.5 dark:border-white/10">
+          {/* A label, so a tap anywhere on this half reaches the budget field on the Budget tab. */}
+          <label className="flex min-w-[4.5rem] items-baseline justify-between gap-1 border-l border-gray-200 px-2 py-0.5 dark:border-white/10">
             <span className="text-[10px] text-gray-400">of</span>
             <span className="font-medium text-gray-500 dark:text-gray-400">{budgetCell}</span>
-          </span>
+          </label>
         </p>
       </div>
       <div className="flex min-w-0 flex-1 items-center gap-3">

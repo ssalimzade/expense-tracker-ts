@@ -26,14 +26,14 @@ const subsOf = (cat: string) => SUBCATEGORIES.filter((s) => SUBCATEGORY_TO_CATEG
 // The sub-category named after its own category holds what isn't one of its siblings.
 const subLabel = (sub: string, cat: string) => (sub === cat ? "General" : sub);
 
-type Choice = { kind: "cat" | "sub"; name: string; category: string; title: string };
+type Choice = { kind: "cat" | "sub"; name: string; title: string };
 
 // One walk over the categories gives both the menu and what each value means.
 const ENTRIES: { option: SelectOption; choice: Choice }[] = MAIN_CATEGORIES.flatMap((cat) => {
   const subs = subsOf(cat);
   const whole = {
     option: { value: `cat:${cat}`, label: cat },
-    choice: { kind: "cat" as const, name: cat, category: cat, title: cat },
+    choice: { kind: "cat" as const, name: cat, title: cat },
   };
   if (subs.length < 2) return [whole];
   return [
@@ -42,7 +42,7 @@ const ENTRIES: { option: SelectOption; choice: Choice }[] = MAIN_CATEGORIES.flat
       const title = `${subLabel(sub, cat)} · ${cat}`;
       return {
         option: { value: `sub:${sub}`, label: subLabel(sub, cat), selectedLabel: title, indent: true },
-        choice: { kind: "sub" as const, name: sub, category: cat, title },
+        choice: { kind: "sub" as const, name: sub, title },
       };
     }),
   ];
@@ -199,7 +199,7 @@ export default function SubcategoryYear({
           </span>
           {rows.some((r) => r.month === current) && (
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-4 rounded-full opacity-50" style={{ backgroundColor: BAR }} /> {monthShort(current)} so far
+              <span className="h-2 w-4 rounded-full opacity-50" style={{ backgroundColor: BAR }} /> {monthShort(current).slice(0, 3)} so far
             </span>
           )}
         </div>
@@ -226,14 +226,19 @@ export default function SubcategoryYear({
                 className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 pb-1.5 pt-1 ${selected ? "bg-gray-50 dark:bg-white/5" : ""}`}
               >
                 {/* The top margin is the room for the highest budget's figure. */}
-                <div className={`relative w-full max-w-[2.5rem] flex-1 rounded-md bg-gray-100 dark:bg-white/[0.04] ${showBudget ? "mt-5" : "mt-1"}`}>
+                <div
+                  className={`relative w-full max-w-[2.5rem] flex-1 rounded-md bg-gray-100 dark:bg-white/[0.04] ${showBudget ? "mt-5" : "mt-1"}`}
+                  // On the whole column, so the figures sitting over the bar still show it.
+                  title={`${monthShort(r.month)}: ${r.spent === null ? "—" : gbp(r.spent)}${so ? " so far" : ""}${
+                    budgetPct > 0 ? ` of a ${gbp(r.budget ?? 0)} budget` : ""
+                  }`}
+                >
                   <span
                     className={`absolute inset-x-0 bottom-0 rounded-md transition-[height] duration-300 ${so ? "opacity-50" : ""}`}
                     style={{ height: `${pct}%`, backgroundColor: over ? OVER : BAR }}
-                    title={`${monthShort(r.month)}: ${r.spent === null ? "—" : gbp(r.spent)}${so ? " so far" : ""}`}
                   />
                   {/* What was spent sits low in the bar, so the budget can sit on its line. */}
-                  <span className="absolute inset-x-0 bottom-1 whitespace-nowrap text-center text-[9px] font-bold tabular-nums tracking-tight text-gray-900 [text-shadow:0_1px_2px_rgb(0_0_0/0.35)] dark:text-white sm:text-[11px]">
+                  <span className="absolute inset-x-0 bottom-1 whitespace-nowrap text-center text-[9px] font-bold tabular-nums tracking-tight text-gray-900 dark:text-white dark:[text-shadow:0_1px_2px_rgb(0_0_0/0.35)] sm:text-[11px]">
                     {/* Phones: a short figure to fit the column; wider: the exact one. */}
                     <span aria-hidden className="sm:hidden">{r.spent === null ? "—" : short(r.spent)}</span>
                     <span aria-hidden className="hidden sm:inline">{r.spent === null ? "—" : gbp(r.spent)}</span>
@@ -244,7 +249,6 @@ export default function SubcategoryYear({
                       <span
                         className="absolute -inset-x-0.5 h-0.5 translate-y-1/2 rounded sm:-inset-x-1"
                         style={{ bottom: `${budgetPct}%`, backgroundColor: BUDGET_TICK }}
-                        title={`Budget ${gbp(r.budget ?? 0)}`}
                       />
                       {/* The budget on its line — a tag, so it still reads where the bar runs past it.
                           Kept clear of the spent figure when the budget is tiny against the year. */}
@@ -306,5 +310,6 @@ function Stat({ label, value, sub, warn }: { label: string; value: string; sub?:
 function short(n: number) {
   const k = Math.round(n) / 1000;
   if (Math.abs(k) < 1) return gbp(n);
-  return `£${Math.abs(k) >= 9.95 ? Math.round(k) : k.toFixed(1)}k`;
+  // A round figure stays round: £1k, not £1.0k.
+  return `£${Math.abs(k) >= 9.95 ? Math.round(k) : Number(k.toFixed(1))}k`;
 }
