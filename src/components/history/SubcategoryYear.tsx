@@ -157,7 +157,8 @@ export default function SubcategoryYear({
   const scale = Math.max(1, ...known.map((r) => Math.max(r.spent, r.budget ?? 0)));
   const showBudget = rows.some((r) => (r.budget ?? 0) > 0);
   const budgeted = known.filter((r) => (r.budget ?? 0) > 0);
-  const overCount = budgeted.filter((r) => r.spent > (r.budget ?? 0)).length;
+  // In whole pounds, like the bars' colour.
+  const overCount = budgeted.filter((r) => Math.round(r.spent) > Math.round(r.budget ?? 0)).length;
   const summary = loading
     ? "Loading…"
     : known.length === 0
@@ -218,6 +219,11 @@ export default function SubcategoryYear({
             const over = r.budget != null && r.budget > 0 && Math.round(r.spent ?? 0) > Math.round(r.budget);
             const pct = ((r.spent ?? 0) / scale) * 100;
             const budgetPct = r.budget != null && r.budget > 0 ? Math.min(100, (r.budget / scale) * 100) : 0;
+            // Where the budget figure goes: inside the bar when the bar runs well past the line
+            // (white, to read on it); just above the bar's top when it only just passes it, so it
+            // never straddles the edge; otherwise just above the line. ~8% of a column fits it.
+            const labelInBar = pct - budgetPct >= 8;
+            const labelAt = pct > budgetPct && !labelInBar ? pct : budgetPct;
             return (
               <li
                 key={r.month}
@@ -253,16 +259,15 @@ export default function SubcategoryYear({
                         className="absolute -inset-x-0.5 h-0.5 translate-y-1/2 rounded sm:-inset-x-1"
                         style={{ bottom: `${budgetPct}%`, backgroundColor: BUDGET_TICK }}
                       />
-                      {/* The budget just above its line, as plain text: where the bar runs past the
-                          line the figure sits in the bar, so it turns white to read on it.
-                          Kept clear of the spent figure when the budget is tiny against the year. */}
+                      {/* The budget as plain text by its line (see labelAt). Kept clear of the
+                          spent figure when the budget is tiny against the year. */}
                       <span
                         className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[8px] font-semibold leading-tight tabular-nums sm:text-[10px] ${
-                          pct > budgetPct
+                          labelInBar
                             ? "text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.35)]"
                             : "text-gray-500 dark:text-gray-300"
                         }`}
-                        style={{ bottom: `max(calc(${budgetPct}% + 2px), 1.5rem)` }}
+                        style={{ bottom: `max(calc(${labelAt}% + 2px), 1.5rem)` }}
                       >
                         <span aria-hidden className="sm:hidden">{short(r.budget ?? 0)}</span>
                         <span aria-hidden className="hidden sm:inline">{gbp(r.budget ?? 0)}</span>
