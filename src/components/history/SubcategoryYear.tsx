@@ -214,7 +214,8 @@ export default function SubcategoryYear({
           {rows.map((r) => {
             const selected = r.month === selectedMonth;
             const so = r.month === current;
-            const over = r.budget != null && r.budget > 0 && (r.spent ?? 0) > r.budget;
+            // In whole pounds, as the figures show — £150.40 against £150 is on budget, not over.
+            const over = r.budget != null && r.budget > 0 && Math.round(r.spent ?? 0) > Math.round(r.budget);
             const pct = ((r.spent ?? 0) / scale) * 100;
             const budgetPct = r.budget != null && r.budget > 0 ? Math.min(100, (r.budget / scale) * 100) : 0;
             return (
@@ -250,11 +251,12 @@ export default function SubcategoryYear({
                         className="absolute -inset-x-0.5 h-0.5 translate-y-1/2 rounded sm:-inset-x-1"
                         style={{ bottom: `${budgetPct}%`, backgroundColor: BUDGET_TICK }}
                       />
-                      {/* The budget on its line — a tag, so it still reads where the bar runs past it.
+                      {/* The budget on its line; where the bar runs past it, on top of the bar, with
+                          the line left as a notch across it — never a tag sitting inside the bar.
                           Kept clear of the spent figure when the budget is tiny against the year. */}
                       <span
                         className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-gray-200 px-px text-[9px] font-medium leading-tight tabular-nums text-gray-600 ring-1 ring-black/5 dark:bg-gray-800 dark:text-gray-300 dark:ring-white/10 sm:px-1 sm:text-[10px]"
-                        style={{ bottom: `max(calc(${budgetPct}% + 3px), 1.5rem)` }}
+                        style={{ bottom: `max(calc(${over ? Math.max(pct, budgetPct) : budgetPct}% + 3px), 1.5rem)` }}
                       >
                         <span aria-hidden className="sm:hidden">{short(r.budget ?? 0)}</span>
                         <span aria-hidden className="hidden sm:inline">{gbp(r.budget ?? 0)}</span>
