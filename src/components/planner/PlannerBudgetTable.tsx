@@ -34,7 +34,7 @@ export default function PlannerBudgetTable({
   flexElsewhere = [],
 }: Props) {
   const scale = Math.max(1, ...MAIN_CATEGORIES.map((c) => draft[c] ?? 0));
-  const pct = (v: number) => `${Math.min(100, (v / scale) * 100)}%`;
+  const pct = (v: number) => `${(v / scale) * 100}%`;
 
   return (
     // Fills the row's height (the side column sets it when it's taller); the

@@ -17,13 +17,23 @@ export interface HeroSeries {
 }
 
 /** Title row shared by every header chart. */
-export function HeroChartHeader({ title, note, right }: { title: string; note?: ReactNode; right?: ReactNode }) {
+export function HeroChartHeader({
+  title,
+  note,
+  right,
+  clampNote = true,
+}: {
+  title: string;
+  note?: ReactNode;
+  right?: ReactNode;
+  /** A note is held to two lines; chips size themselves and mustn't be clipped. */
+  clampNote?: boolean;
+}) {
   return (
     <div className="mb-2 flex items-center justify-between gap-3">
       <div className="min-w-0">
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/70">{title}</p>
-        {/* A text note is held to two lines; chips size themselves and mustn't be clipped. */}
-        {note && <p className={`mt-0.5 text-sm font-semibold ${typeof note === "string" ? "line-clamp-2" : ""}`}>{note}</p>}
+        {note && <p className={`mt-0.5 text-sm font-semibold ${clampNote ? "line-clamp-2" : ""}`}>{note}</p>}
       </div>
       {right}
     </div>

@@ -112,7 +112,7 @@ function Tile({
           )}
         </div>
         {/* Spent and budget as one two-part pill: what went, out of what was allowed. Each
-            half has one width, labels left and figures right, so every row's pill lines up. */}
+            half has one width, its words centred, so every row's pill and divider line up. */}
         <p className="flex shrink-0 items-stretch whitespace-nowrap rounded-full text-xs tabular-nums ring-1 ring-gray-200 dark:ring-white/10">
           <span
             className={`flex min-w-[5.5rem] items-baseline justify-center gap-1 rounded-l-full px-2 py-0.5 ${s.over ? STATUS.overChip : "bg-white dark:bg-white/[0.07]"}`}

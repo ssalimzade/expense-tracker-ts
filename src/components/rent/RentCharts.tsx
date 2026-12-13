@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { RentData } from "../../types/rent";
 import { gbp0, currentMonthKey } from "../../lib/format";
 import { rentMonthCost } from "../../lib/pots";
@@ -41,6 +42,7 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
     <div>
       <HeroChartHeader
         title="Rent & bills each month"
+        clampNote={empty}
         note={
           empty ? (
             "nothing set yet"
@@ -81,7 +83,7 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
 }
 
 /** One caption figure: a soft glass chip, the figure bold and its words quieter. */
-function CaptionChip({ amount, label, swatch }: { amount: string; label: string; swatch?: React.ReactNode }) {
+function CaptionChip({ amount, label, swatch }: { amount: string; label: string; swatch?: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-0.5 ring-1 ring-white/15">
       {swatch}
