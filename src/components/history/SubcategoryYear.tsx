@@ -223,12 +223,14 @@ export default function SubcategoryYear({
                 key={r.month}
                 // Each month keeps its own column, even in a year that starts late.
                 style={{ gridColumnStart: Number(r.month.slice(5, 7)) }}
-                // The picked month is marked across its whole column.
-                className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 pb-1.5 pt-1 ${selected ? "bg-gray-50 dark:bg-white/5" : ""}`}
+                className="flex min-w-0 flex-col items-center gap-1.5 px-0.5 pb-1.5 pt-1"
               >
                 {/* The top margin is the room for the highest budget's figure. */}
                 <div
-                  className={`relative w-full max-w-[2.5rem] flex-1 rounded-md bg-gray-100 dark:bg-white/[0.04] ${showBudget ? "mt-5" : "mt-1"}`}
+                  className={`relative w-full max-w-[2.5rem] flex-1 rounded-md ${
+                    // The picked month: the same column, its track a little lighter.
+                    selected ? "bg-gray-200 dark:bg-white/[0.1]" : "bg-gray-100 dark:bg-white/[0.04]"
+                  } ${showBudget ? "mt-5" : "mt-1"}`}
                   // On the whole column, so the figures sitting over the bar still show it.
                   title={`${monthShort(r.month)}: ${r.spent === null ? "—" : gbp(r.spent)}${so ? " so far" : ""}${
                     budgetPct > 0 ? ` of a ${gbp(r.budget ?? 0)} budget` : ""
@@ -251,12 +253,16 @@ export default function SubcategoryYear({
                         className="absolute -inset-x-0.5 h-0.5 translate-y-1/2 rounded sm:-inset-x-1"
                         style={{ bottom: `${budgetPct}%`, backgroundColor: BUDGET_TICK }}
                       />
-                      {/* The budget on its line; where the bar runs past it, on top of the bar, with
-                          the line left as a notch across it — never a tag sitting inside the bar.
+                      {/* The budget just above its line, as plain text: where the bar runs past the
+                          line the figure sits in the bar, so it turns white to read on it.
                           Kept clear of the spent figure when the budget is tiny against the year. */}
                       <span
-                        className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-gray-200 px-px text-[9px] font-medium leading-tight tabular-nums text-gray-600 ring-1 ring-black/5 dark:bg-gray-800 dark:text-gray-300 dark:ring-white/10 sm:px-1 sm:text-[10px]"
-                        style={{ bottom: `max(calc(${over ? Math.max(pct, budgetPct) : budgetPct}% + 3px), 1.5rem)` }}
+                        className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-semibold leading-tight tabular-nums sm:text-[10px] ${
+                          pct > budgetPct
+                            ? "text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.35)]"
+                            : "text-gray-500 dark:text-gray-300"
+                        }`}
+                        style={{ bottom: `max(calc(${budgetPct}% + 2px), 1.5rem)` }}
                       >
                         <span aria-hidden className="sm:hidden">{short(r.budget ?? 0)}</span>
                         <span aria-hidden className="hidden sm:inline">{gbp(r.budget ?? 0)}</span>

@@ -26,33 +26,37 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
   const set = (upToNow.length ? upToNow : months).map(monthTotal).filter((v) => v > 0);
   const zoom = set.length > 1;
   const average = zoom ? set.reduce((s, v) => s + v, 0) / set.length : 0;
-  const avgText = zoom ? `${gbp0(average)} average` : "";
+  // The caption: this month (or, for a year still ahead, the first month set),
+  // then the average that the dashed line draws — two small glass chips.
   const lead =
     thisMonth > 0
-      ? `${gbp0(thisMonth)} this month`
+      ? { amount: thisMonth, label: "this month" }
       : firstSet && firstSet > current
-        ? `${gbp0(monthTotal(firstSet))} from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`
-        : "";
+        ? {
+            amount: monthTotal(firstSet),
+            label: `from ${new Date(Number(firstSet.slice(0, 4)), Number(firstSet.slice(5, 7)) - 1, 1).toLocaleString("en-GB", { month: "long" })}`,
+          }
+        : null;
   return (
     <div>
       <HeroChartHeader
         title="Rent & bills each month"
         note={
-          empty
-            ? "nothing set yet"
-            : lead || avgText ? (
-              <>
-                {lead}
-                {avgText && (
-                  // A drawn dash, matching the chart's average line, instead of the word "dashed".
-                  <span className="whitespace-nowrap">
-                    {lead && " · "}
-                    <span aria-hidden className="mx-1 inline-block w-4 border-t-2 border-dashed border-white/70 align-middle" />
-                    {avgText}
-                  </span>
-                )}
-              </>
-            ) : undefined
+          empty ? (
+            "nothing set yet"
+          ) : lead || zoom ? (
+            <span className="mt-1 inline-flex flex-wrap items-center gap-1.5">
+              {lead && <CaptionChip amount={gbp0(lead.amount)} label={lead.label} />}
+              {zoom && (
+                <CaptionChip
+                  amount={gbp0(average)}
+                  label="average"
+                  // The chart's own dashed average line, in miniature.
+                  swatch={<span aria-hidden className="w-3.5 border-t-2 border-dashed border-white/80" />}
+                />
+              )}
+            </span>
+          ) : undefined
         }
       />
       {!empty && <HeroBarChart
@@ -73,5 +77,16 @@ export function BillsHeroChart({ data, months, className }: { data: RentData; mo
         })}
       />}
     </div>
+  );
+}
+
+/** One caption figure: a soft glass chip, the figure bold and its words quieter. */
+function CaptionChip({ amount, label, swatch }: { amount: string; label: string; swatch?: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-0.5 ring-1 ring-white/15">
+      {swatch}
+      <span className="tabular-nums">{amount}</span>
+      <span className="text-xs font-medium text-white/70">{label}</span>
+    </span>
   );
 }
