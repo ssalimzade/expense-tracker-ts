@@ -241,7 +241,7 @@ export default function SubcategoryYear({
                     style={{ height: `${pct}%`, backgroundColor: over ? OVER : BAR }}
                   />
                   {/* What was spent sits low in the bar, so the budget can sit on its line. */}
-                  <span className="absolute inset-x-0 bottom-1 whitespace-nowrap text-center text-[9px] font-bold tabular-nums tracking-tight text-gray-900 dark:text-white dark:[text-shadow:0_1px_2px_rgb(0_0_0/0.35)] sm:text-[11px]">
+                  <span className="absolute inset-x-0 bottom-1 whitespace-nowrap text-center text-[8px] font-bold tabular-nums tracking-tight text-gray-900 dark:text-white dark:[text-shadow:0_1px_2px_rgb(0_0_0/0.35)] sm:text-[11px]">
                     {/* Phones: a short figure to fit the column; wider: the exact one. */}
                     <span aria-hidden className="sm:hidden">{r.spent === null ? "—" : short(r.spent)}</span>
                     <span aria-hidden className="hidden sm:inline">{r.spent === null ? "—" : gbp(r.spent)}</span>
@@ -257,7 +257,7 @@ export default function SubcategoryYear({
                           line the figure sits in the bar, so it turns white to read on it.
                           Kept clear of the spent figure when the budget is tiny against the year. */}
                       <span
-                        className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-semibold leading-tight tabular-nums sm:text-[10px] ${
+                        className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[8px] font-semibold leading-tight tabular-nums sm:text-[10px] ${
                           pct > budgetPct
                             ? "text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.35)]"
                             : "text-gray-500 dark:text-gray-300"

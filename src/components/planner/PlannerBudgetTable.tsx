@@ -20,14 +20,20 @@ interface Props {
 }
 
 /**
- * One line per category: the plan as a bar, with ticks where the 12-month average
- * and last month sit, so a figure that's out of line stands out before it's typed.
+ * One line per category: the plan as a bar, its size against the other
+ * categories, with the 12-month average, last month and any Flex due beside it.
  */
-export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, average, flex, onChange, onCommit, flexElsewhere = [] }: Props) {
-  const scale = Math.max(
-    1,
-    ...MAIN_CATEGORIES.flatMap((c) => [draft[c] ?? 0, lastMonth[c] ?? 0, average[c] ?? 0]),
-  );
+export default function PlannerBudgetTable({
+  draft,
+  lastMonth,
+  lastMonthName,
+  average,
+  flex,
+  onChange,
+  onCommit,
+  flexElsewhere = [],
+}: Props) {
+  const scale = Math.max(1, ...MAIN_CATEGORIES.map((c) => draft[c] ?? 0));
   const pct = (v: number) => `${Math.min(100, (v / scale) * 100)}%`;
 
   return (
@@ -44,7 +50,10 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
           // due isn't flagged as short when both read £285.
           const short = Math.round(due) > Math.round(planned);
           return (
-            <li key={cat} className="flex flex-1 items-center gap-3 border-b border-gray-50 px-4 py-3 last:border-0 dark:border-gray-800/60 sm:gap-4 sm:px-5">
+            <li
+              key={cat}
+              className="flex flex-1 items-center gap-3 border-b border-gray-50 px-4 py-3 last:border-0 dark:border-gray-800/60 sm:gap-4 sm:px-5"
+            >
               <div className="min-w-0 flex-1">
                 {/* Phones put the references on a line of their own, in short form,
                     so a third one (Flex) still fits beside the input. */}
@@ -54,29 +63,47 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
                     <span className="sm:hidden">avg</span>
                     <span className="max-sm:hidden">average</span> {gbp(avg)} ·{" "}
                     <span className="text-[#9c8761] dark:text-[#c8b58f]">
-                      <span className="sm:hidden">{lastMonthName.slice(0, 3)}</span>
-                      <span className="max-sm:hidden">{lastMonthName}</span> {gbp(last)}
+                      <span className="sm:hidden">
+                        {lastMonthName.slice(0, 3)}
+                      </span>
+                      <span className="max-sm:hidden">{lastMonthName}</span>{" "}
+                      {gbp(last)}
                     </span>
                     {due > 0 && (
                       <>
                         {" · "}
                         {/* Information only: what Flex will take from this category this month. */}
                         <span
-                          className={short ? "font-semibold text-[#c9584f] dark:text-[#e8938a]" : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"}
-                          title={short ? `Plan is ${gbp(due - planned)} short of the Flex repayments due` : "Flex repayments due this month"}
+                          className={
+                            short
+                              ? "font-semibold text-[#c9584f] dark:text-[#e8938a]"
+                              : "font-medium text-[#7d72a3] dark:text-[#a59bc4]"
+                          }
+                          title={
+                            short
+                              ? `Plan is ${gbp(due - planned)} short of the Flex repayments due`
+                              : "Flex repayments due this month"
+                          }
                         >
                           <span className="sm:hidden">Flex</span>
-                          <span className="max-sm:hidden">Flex due</span> {gbp(due)}
-                          {short && <span className="sr-only"> — plan is short of it</span>}
+                          <span className="max-sm:hidden">Flex due</span>{" "}
+                          {gbp(due)}
+                          {short && (
+                            <span className="sr-only">
+                              {" "}
+                              — plan is short of it
+                            </span>
+                          )}
                         </span>
                       </>
                     )}
                   </span>
                 </div>
-                <div className="relative mt-2 h-2 rounded-full bg-gray-100 dark:bg-gray-800">
-                  <div className="h-full rounded-full bg-gradient-to-r from-[#8ea3c7] to-[#5a6f95] transition-[width] duration-300" style={{ width: pct(planned) }} />
-                  {avg > 0 && <span className="absolute -top-1 h-4 w-0.5 -translate-x-1/2 rounded bg-gray-400 dark:bg-gray-500" style={{ left: pct(avg) }} />}
-                  {last > 0 && <span className="absolute -top-1 h-4 w-0.5 -translate-x-1/2 rounded bg-[#c8b58f]" style={{ left: pct(last) }} />}
+                <div className="mt-2 h-2 rounded-full bg-gray-100 dark:bg-gray-800">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#8ea3c7] to-[#5a6f95] transition-[width] duration-300"
+                    style={{ width: pct(planned) }}
+                  />
                 </div>
               </div>
               <CurrencyInput
@@ -106,30 +133,28 @@ export default function PlannerBudgetTable({ draft, lastMonth, lastMonthName, av
   );
 }
 
-/** "The plan" title and the bar legend; sits above the plan card, outside it. */
-export function PlannerHeading({ lastMonthName, flexFailed, flexLoading }: { lastMonthName: string; flexFailed?: boolean; flexLoading?: boolean }) {
+/** "The plan" title; sits above the plan card, outside it. */
+export function PlannerHeading({
+  flexFailed,
+  flexLoading,
+}: {
+  flexFailed?: boolean;
+  flexLoading?: boolean;
+}) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-2">
-      <div>
-        <h2 className="text-lg font-extrabold tracking-tight">The plan</h2>
-        <p className="text-xs text-gray-400">
-          Saves as you go
-          {/* Without this, missing Flex figures would read as nothing due. */}
-          {flexLoading && <span> · Loading Flex…</span>}
-          {flexFailed && <span className="text-[#c9584f] dark:text-[#e8938a]"> · Flex repayments couldn't load</span>}
-        </p>
-      </div>
-      <div className="flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-4 rounded-full bg-gradient-to-r from-[#8ea3c7] to-[#5a6f95]" /> Plan
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-3 w-0.5 rounded bg-gray-400" /> 12-month average
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-3 w-0.5 rounded bg-[#c8b58f]" /> {lastMonthName}
-        </span>
-      </div>
+    <div>
+      <h2 className="text-lg font-extrabold tracking-tight">The plan</h2>
+      <p className="text-xs text-gray-400">
+        Saves as you go
+        {/* Without this, missing Flex figures would read as nothing due. */}
+        {flexLoading && <span> · Loading Flex…</span>}
+        {flexFailed && (
+          <span className="text-[#c9584f] dark:text-[#e8938a]">
+            {" "}
+            · Flex repayments couldn't load
+          </span>
+        )}
+      </p>
     </div>
   );
 }
