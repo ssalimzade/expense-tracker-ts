@@ -80,9 +80,11 @@ export default function MoneyInput({
       onBlur={() => {
         setEditing(false);
         if (!touched.current) return;
-        if (onClear && raw.trim() === "") return onClear();
         const pattern = allowNegative ? /[^0-9.-]/g : /[^0-9.]/g;
-        const n = parseFloat(raw.replace(pattern, "")) || 0;
+        const parsed = parseFloat(raw.replace(pattern, ""));
+        // No number at all ("", "-", "£") is "nothing", not 0.
+        if (onClear && Number.isNaN(parsed)) return onClear();
+        const n = parsed || 0;
         if (n !== value) onCommit(n);
       }}
       onKeyDown={(e) => {

@@ -445,12 +445,15 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   }
 
   // Emptying the field (or the Live chip) hands the card back to the account's
-  // live balance. A captured month shows saved figures, so the bank's goes in as one.
+  // live balance. With no live figure (a past month, or no feed) the saved one
+  // would come straight back, so it goes to £0. A captured month shows saved
+  // figures, so the bank's goes in as one.
   function backToLive(key: BalanceCardKey) {
     if (!isAutoSource(key)) return;
     const next: BalanceValues = { ...draft, [`${key}_manual`]: false };
     const bank = live[key];
-    if (captured && isCurrentMonth && typeof bank === "number") next[key] = bank;
+    if (!isCurrentMonth || typeof bank !== "number") next[key] = 0;
+    else if (captured) next[key] = bank;
     setDraft(next);
     save.mutate(next);
   }
@@ -541,8 +544,10 @@ export default function BalanceSection({ month, figures }: { month: string; figu
         {pinned && (
           <button
             type="button"
+            // Never disabled while a save is in flight: tapping it from a field
+            // mid-edit blurs (and saves) that edit first, and the tap must still
+            // land. Saves run one at a time, so this one goes last.
             onClick={() => backToLive(key)}
-            disabled={save.isPending}
             title={`Your figure, not the bank's. Tap to follow the live balance again (${gbp(bank)}).`}
             className="mx-auto mt-1 flex max-w-full items-center gap-1 rounded-full bg-[#6366f1]/10 px-2 py-0.5 text-[10px] font-semibold text-[#4f46e5] ring-1 ring-[#6366f1]/25 transition hover:bg-[#6366f1]/15 disabled:opacity-50 dark:text-[#a5b4fc] sm:text-[11px]"
           >
