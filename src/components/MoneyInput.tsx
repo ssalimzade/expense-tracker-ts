@@ -13,6 +13,12 @@ interface Props {
   className?: string;
   /** Accessible name, for an input with no visible label of its own. */
   ariaLabel?: string;
+  /**
+   * Called instead of `onCommit` when the field is left empty, for fields where
+   * "nothing" means something other than 0 (a live balance going back to the
+   * bank's figure, while a typed 0 is a real £0).
+   */
+  onClear?: () => void;
 }
 
 /**
@@ -29,6 +35,7 @@ export default function MoneyInput({
   readOnly = false,
   className = "",
   ariaLabel,
+  onClear,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [raw, setRaw] = useState("");
@@ -73,6 +80,7 @@ export default function MoneyInput({
       onBlur={() => {
         setEditing(false);
         if (!touched.current) return;
+        if (onClear && raw.trim() === "") return onClear();
         const pattern = allowNegative ? /[^0-9.-]/g : /[^0-9.]/g;
         const n = parseFloat(raw.replace(pattern, "")) || 0;
         if (n !== value) onCommit(n);
