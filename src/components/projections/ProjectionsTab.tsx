@@ -11,7 +11,7 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import { deriveView } from "../../types/projections";
 import type { ProjectionRow, ProjectionView, ProjectionInput, AllocationField } from "../../types/projections";
 import type { SavingsRow } from "../../types/savings";
-import { gbp0, currentMonthKey, londonToday } from "../../lib/format";
+import { gbp0, londonToday } from "../../lib/format";
 import { planningMonth } from "../../lib/payday";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { projectedAllocation } from "../../lib/rent";
@@ -38,7 +38,9 @@ const SECTIONS = [
 const PLANNER_FILL_THRESHOLD = 0.8;
 
 export default function ProjectionsTab() {
-  const current = currentMonthKey();
+  const today = londonToday();
+  const current = today.slice(0, 7);
+  const planMonth = planningMonth(today);
   const projQuery = useProjections();
   const savingsQuery = useSavings();
   const remQuery = useRemuneration();
@@ -49,7 +51,7 @@ export default function ProjectionsTab() {
 
   // Opens on the year of the month being planned, so on 27 December that's
   // next year, with January highlighted in the plan below.
-  const [year, setYear] = useState(() => planningMonth(londonToday()).slice(0, 4));
+  const [year, setYear] = useState(() => planMonth.slice(0, 4));
   const section = usePhoneSection("projections-section", SECTIONS, true);
 
   const loading =
@@ -213,7 +215,8 @@ export default function ProjectionsTab() {
                   label: d.toLocaleString("en-GB", { month: "long" }),
                   title: d.toLocaleString("en-GB", { month: "long", year: "numeric" }),
                   value: leftAfterCosts[i],
-                  faded: r.month > current,
+                  // Estimates fade, as in the table: the months after the one being planned.
+                  faded: r.month > planMonth,
                 };
               })}
             />

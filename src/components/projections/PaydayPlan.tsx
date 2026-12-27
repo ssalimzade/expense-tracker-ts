@@ -444,6 +444,7 @@ function PaydayMonth({
     expectedSalary: projected > 0 ? projected : currentNetMonthly(remuneration.data ?? []),
     flex,
     ticksFor: (m) => settings.payday[m] ?? {},
+    countUnticked: month === livePaydayMonth(today),
   });
   const plan = planWith(balances);
   // Recapture reads the live figures, not the frozen ones.
@@ -574,7 +575,7 @@ function PaydayMonth({
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">Accounts</p>
                 <p className="text-[11px] leading-snug text-gray-400">
-                  {endLabel}: {balancesNote}. {onLabel}: what you want in each, counting any payday step not ticked yet as still there.
+                  {endLabel}: {balancesNote}. {onLabel}: what you want in each, with steps not ticked yet still counted.
                 </p>
               </div>
               {/* This page's own Capture balances, separate from the Budget tab's:
@@ -691,7 +692,7 @@ function PaydayMonth({
             </div>
           </section>
 
-        {/* Payday, and what the accounts should hold on the 1st once it's done. */}
+        {/* Payday, and what the accounts should hold on the 1st: once it's done, plus any step not ticked yet. */}
         <section className={`${SURFACE} flex flex-col overflow-hidden`}>
           <p className="px-4 pt-3 text-sm font-semibold text-gray-800 dark:text-gray-100 sm:px-6">{targetName}'s payday</p>
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -759,13 +760,16 @@ function PaydayMonth({
                     </p>
                   )}
                   {n.toGo > 0.5 && (
-                    <p className={row} title={n.toGoWhy}>
-                      <span>
-                        <span className={op}>+</span>
-                        <span className="underline decoration-dotted decoration-gray-400 underline-offset-4">Not ticked yet</span>
-                      </span>
-                      <span>{gbp0(n.toGo)}</span>
-                    </p>
+                    <div>
+                      <p className={row}>
+                        <span>
+                          <span className={op}>+</span>Steps not ticked yet
+                        </span>
+                        <span>{gbp0(n.toGo)}</span>
+                      </p>
+                      {/* Which ones, in plain sight: a hover tip can't be read on a phone. */}
+                      <p className="pl-4 text-[11px] leading-snug text-gray-400">{n.toGoWhy}</p>
+                    </div>
                   )}
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
