@@ -11,7 +11,8 @@ import { MAIN_CATEGORIES } from "../../types/categories";
 import { deriveView } from "../../types/projections";
 import type { ProjectionRow, ProjectionView, ProjectionInput, AllocationField } from "../../types/projections";
 import type { SavingsRow } from "../../types/savings";
-import { gbp0, currentMonthKey } from "../../lib/format";
+import { gbp0, currentMonthKey, londonToday } from "../../lib/format";
+import { planningMonth } from "../../lib/payday";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { projectedAllocation } from "../../lib/rent";
 import { isFutureYear, monthsOfYear, selectableYears } from "../../lib/years";
@@ -46,7 +47,9 @@ export default function ProjectionsTab() {
   const saveProj = useSaveProjectionRow();
   const saveSavings = useSaveSavingsRow();
 
-  const [year, setYear] = useState(() => String(new Date().getFullYear()));
+  // Opens on the year of the month being planned, so on 27 December that's
+  // next year, with January highlighted in the plan below.
+  const [year, setYear] = useState(() => planningMonth(londonToday()).slice(0, 4));
   const section = usePhoneSection("projections-section", SECTIONS, true);
 
   const loading =

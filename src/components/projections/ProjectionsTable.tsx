@@ -1,5 +1,6 @@
 import type { ProjectionView, ProjectionInput, AllocationField } from "../../types/projections";
-import { gbp0, currentMonthKey } from "../../lib/format";
+import { gbp0, londonToday } from "../../lib/format";
+import { planningMonth } from "../../lib/payday";
 import { EarlierMonthsButton, useEarlierMonths } from "../EarlierMonths";
 import { commitOnEnter } from "../../lib/keys";
 import { Card } from "../common";
@@ -18,13 +19,13 @@ interface Props {
 
 const CURRENT_TINT = "bg-[#4d7c8a]/[0.08] dark:bg-[#4d7c8a]/[0.14]";
 
-function monthCellClass(month: string, current: string) {
-  const isFuture = month > current;
-  const isCurrent = month === current;
+// The month being planned stands out (the one the latest payday funds, as on
+// the Payday page); months past it are still estimates, so they fade.
+function monthCellClass(month: string, planning: string) {
   return [
     "px-1 py-2 text-center",
-    isFuture ? "opacity-50" : "",
-    isCurrent ? CURRENT_TINT : "",
+    month > planning ? "opacity-50" : "",
+    month === planning ? CURRENT_TINT : "",
   ].join(" ");
 }
 
@@ -51,7 +52,12 @@ interface Line {
 }
 
 export default function ProjectionsTable({ rows, onProjectionField, onNotes, onAllocation }: Props) {
-  const current = currentMonthKey();
+  const today = londonToday();
+  const current = today.slice(0, 7);
+  const planning = planningMonth(today);
+  // The highlighted month's tag. Early in a month that month is still the one
+  // being planned, so "Now" says both.
+  const highlightTag = planning === current ? "Now" : "Planning";
   // Phones open with this month and the last couple; anything older is one tap away.
   const earlierMonths = useEarlierMonths(rows, (r) => r.month, current);
   const phoneRows = earlierMonths.shown;
@@ -109,13 +115,15 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
                 <th
                   key={row.month}
                   className={`whitespace-nowrap px-1 py-3 text-center text-[11px] font-semibold uppercase tracking-wide text-gray-600 dark:text-white ${
-                    row.month === current ? CURRENT_TINT : ""
+                    row.month === planning ? CURRENT_TINT : ""
                   }`}
                 >
                   {mo(row.month)}
-                  {row.month === current && (
-                    <span className="mt-0.5 block text-[9px] font-bold tracking-[0.14em] text-[#3b6070] dark:text-[#8fbfcc]">Now</span>
-                  )}
+                  {row.month === planning ? (
+                    <span className="mt-0.5 block text-[9px] font-bold tracking-[0.14em] text-[#3b6070] dark:text-[#8fbfcc]">{highlightTag}</span>
+                  ) : row.month === current ? (
+                    <span className="mt-0.5 block text-[9px] font-semibold tracking-[0.14em] text-gray-400 dark:text-gray-500">Now</span>
+                  ) : null}
                 </th>
               ))}
             </tr>
@@ -129,7 +137,7 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
                       {line.label}
                     </td>
                     {rows.map((row) => (
-                      <td key={row.month} className={monthCellClass(row.month, current)}>
+                      <td key={row.month} className={monthCellClass(row.month, planning)}>
                         <MoneyInput value={line.value(row)} onCommit={(n) => line.commit(row.month, n)} allowNegative className="!w-[4.5rem] !px-1" />
                       </td>
                     ))}
@@ -145,7 +153,7 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
               {rows.map((row) => (
                 <td
                   key={row.month}
-                  className={`${monthCellClass(row.month, current)} !py-3 font-bold tabular-nums whitespace-nowrap ${
+                  className={`${monthCellClass(row.month, planning)} !py-3 font-bold tabular-nums whitespace-nowrap ${
                     row.buffer < 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"
                   }`}
                 >
@@ -159,7 +167,7 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
                 Notes
               </td>
               {rows.map((row) => (
-                <td key={row.month} className={monthCellClass(row.month, current)}>
+                <td key={row.month} className={monthCellClass(row.month, planning)}>
                   <Tooltip label={row.notes} className="block">
                     <input
                       defaultValue={row.notes}
@@ -195,17 +203,21 @@ export default function ProjectionsTable({ rows, onProjectionField, onNotes, onA
           return (
             <li
               key={row.month}
-              className={`rounded-2xl bg-white p-3.5 ring-1 dark:bg-gray-900 ${row.month > current ? "opacity-60" : ""} ${
-                row.month === current ? "ring-[#4d7c8a]/70" : "ring-gray-100 dark:ring-gray-800"
+              className={`rounded-2xl bg-white p-3.5 ring-1 dark:bg-gray-900 ${row.month > planning ? "opacity-60" : ""} ${
+                row.month === planning ? "ring-[#4d7c8a]/70" : "ring-gray-100 dark:ring-gray-800"
               }`}
             >
               <div className="flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-100">
                 {mo(row.month)}
-                {row.month === current && (
+                {row.month === planning ? (
                   <span className="rounded-full bg-[#4d7c8a]/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-[#3b6070] dark:text-[#8fbfcc]">
+                    {highlightTag}
+                  </span>
+                ) : row.month === current ? (
+                  <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-gray-500 dark:bg-gray-800 dark:text-gray-400">
                     Now
                   </span>
-                )}
+                ) : null}
               </div>
               <div className="mt-2 grid grid-cols-2 gap-x-5 gap-y-1 text-xs">
                 <div className="space-y-1">

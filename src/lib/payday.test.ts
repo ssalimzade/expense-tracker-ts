@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DirectDebit } from "../api/plan";
 import type { RentData } from "../types/rent";
 import type { Transaction } from "../types/transaction";
-import { paydayPlan, type PaydayInputs } from "./payday";
+import { livePaydayMonth, paydayPlan, planningMonth, type PaydayInputs } from "./payday";
 
 const RENT: RentData = {
   items: [
@@ -148,7 +148,10 @@ describe("paydayPlan", () => {
     expect(p.steps[p.steps.length - 1]).toMatchObject({ id: "flex", title: "Flex from Monzo", amount: 500, done: false });
     expect(p.allocation.lines.find((l) => l.label === "Flex from Monzo")?.amount).toBe(-500);
     // Dec budget 1000 − Flex in it 400 + Wifi 32 + Council Tax 132 by debit
-    expect(p.allocation.needed).toMatchObject({ budget: 1000, flex: 400, bills: 164, total: 764 });
+    // … + every step not ticked yet, still in the accounts
+    const toGo = p.steps.filter((s) => s.kind === "out" && !s.done).reduce((a, s) => a + s.amount, 0);
+    expect(toGo).toBeGreaterThanOrEqual(500);
+    expect(p.allocation.needed).toMatchObject({ budget: 1000, flex: 400, bills: 164, toGo, total: 764 + toGo });
   });
 
   it("counts only the planned month's debits on a page still to come", () => {
@@ -164,5 +167,29 @@ describe("paydayPlan", () => {
     const p = paydayPlan(base({ month: "2026-12", day: 0, transactions: [] }));
     expect(p.target).toBe("2027-01");
     expect(p.mode).toBe("upcoming");
+  });
+});
+
+describe("planningMonth", () => {
+  it("plans next month once the 10th has passed", () => {
+    expect(livePaydayMonth("2026-12-27")).toBe("2026-12");
+    expect(planningMonth("2026-12-27")).toBe("2027-01");
+    expect(planningMonth("2026-12-11")).toBe("2027-01");
+  });
+  it("still plans this month up to the 10th", () => {
+    expect(livePaydayMonth("2027-01-10")).toBe("2026-12");
+    expect(planningMonth("2027-01-10")).toBe("2027-01");
+    expect(planningMonth("2026-12-01")).toBe("2026-12");
+  });
+});
+
+describe("the 1st's check and the payday ticks", () => {
+  it("drops a step from what the accounts should hold once it's ticked", () => {
+    const flex = { next: { all: 500, budget: 400 } };
+    const before = paydayPlan(base({ flex })).allocation.needed;
+    const after = paydayPlan(base({ flex, ticksFor: () => ({ flex: true }) })).allocation.needed;
+    expect(before.total - after.total).toBe(500);
+    expect(before.toGoWhy).toContain("Flex from Monzo £500");
+    expect(after.toGoWhy).not.toContain("Flex");
   });
 });
