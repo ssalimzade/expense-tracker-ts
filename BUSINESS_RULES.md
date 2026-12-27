@@ -190,6 +190,12 @@ next one, and the last future page can be removed). A month's page is its end:
 the next month's salary is in, so the page plans the next month. Until the
 10th (inclusive), last month's page is the one opened by default.
 
+**Planning month.** The month that page plans (the month after it) is the
+month being planned. Projections → Plan highlights it ("Planning"; "Now" when
+it is the current month, as up to the 10th) and opens on its year, so on 27
+December it opens on next year with January highlighted. The current month
+keeps a quieter "Now" tag. Months after the planning month fade as estimates.
+
 **Balances** on a page are the Budget tab's cards for that month: the bank's
 figure unless typed over, and a typed-over card says so. Clearing one goes
 back to the bank's figure. On the current month's page (and a month that's
@@ -224,7 +230,9 @@ Repayments tab's Upcoming Repayments figure for that date, uncategorised
 purchases included), ticked once it's paid. Underneath: **should be in your
 accounts on the 1st** = next month's budget − **Flex in the budget** (the
 budget-category part only) + bills paid by direct debit (not in the budget, and
-still to leave). The 1st's total should equal it; a warning says by how much
+still to leave) + **not ticked yet** (every payday step still unticked: its
+money hasn't left, so the accounts still hold it; ticking it takes it off,
+even on a captured page). The 1st's total should equal it; a warning says by how much
 it's over or under. With no budget set for that month yet, the check isn't
 shown, only a note to plan it. A page for a month still to come counts only
 the planned month's direct debits: the page month's will have gone by its end.

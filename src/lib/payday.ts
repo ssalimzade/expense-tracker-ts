@@ -11,6 +11,17 @@ import { ACCOUNT_KEYS, ACCOUNT_LABEL } from "./balances";
 import { gbp0 } from "./format";
 
 /**
+ * The month whose Payday page is live on `today` ("YYYY-MM-DD"). Until the
+ * 10th it is still last month's: its salary landed late last month and its
+ * plan is still playing out.
+ */
+export const livePaydayMonth = (today: string): string =>
+  Number(today.slice(8, 10)) <= 10 ? addMonths(today.slice(0, 7), -1) : today.slice(0, 7);
+
+/** The month being planned on `today`: the one the live payday funds. */
+export const planningMonth = (today: string): string => addMonths(livePaydayMonth(today), 1);
+
+/**
  * The payday plan for one month page (BUSINESS_RULES.md → Payday): at the end
  * of a month the next one is planned. Salary lands in Monzo before the month
  * ends, then rent goes, home contribution and any savings or investments go
@@ -63,8 +74,12 @@ export interface PaydayAllocationPlan {
   accounts: PaydayAllocation[];
   /** available − Σ plans: what's not given to any account yet. */
   unallocated: number;
-  /** What the accounts should hold on the 1st: budget − its Flex + bills by direct debit. */
-  needed: { budget: number; flex: number; bills: number; billsWhy: string; total: number };
+  /**
+   * What the accounts should hold on the 1st: budget − its Flex + bills by
+   * direct debit, + on the live page the payday steps not ticked yet (their
+   * money is still in the accounts until each is ticked).
+   */
+  needed: { budget: number; flex: number; bills: number; billsWhy: string; toGo: number; toGoWhy: string; total: number };
 }
 
 export interface PaydayPlan {
@@ -107,6 +122,12 @@ export interface PaydayInputs {
   };
   /** Ticks saved for a month the salary is for. */
   ticksFor: (month: string) => Record<string, boolean>;
+  /**
+   * The page being worked through now (`livePaydayMonth`): only there do the
+   * ticks say what has left the accounts. A page that's over was rarely ticked
+   * step by step, and on one still to come nothing has happened yet.
+   */
+  countUnticked?: boolean;
 }
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -284,12 +305,22 @@ function allocate(
     .filter((d) => !d.paid && d.debit.source.kind !== "category");
   const budget = budgetTotal(inp.budgets.next);
   const bills = sum(billDebits.map((d) => d.amount));
+  // Payday steps not ticked yet, on the live page: their money hasn't left, so
+  // until each is ticked the accounts still hold it on top. Rent or a pot paid
+  // by direct debit is already in `bills`, so it isn't counted again.
+  const rentByDebit = new Set(billDebits.flatMap((d) => (d.debit.source.kind === "rent" ? [d.debit.source.key] : [])));
+  const unticked = inp.countUnticked
+    ? ctx.steps.filter((s) => s.kind === "out" && !s.done && !(s.rentKey && rentByDebit.has(s.rentKey)))
+    : [];
+  const toGo = sum(unticked.map((s) => s.amount));
   const needed = {
     budget,
     flex: flexInBudget,
     bills,
     billsWhy: billDebits.length ? debitsWhy(billDebits) : "",
-    total: budget - flexInBudget + bills,
+    toGo,
+    toGoWhy: unticked.map((s) => `${s.title} ${gbp0(s.amount)}`).join(" · "),
+    total: budget - flexInBudget + bills + toGo,
   };
 
   // Every account starts at £0 on the 1st: the plan is what you type in.

@@ -15,7 +15,7 @@ import { budgetTotal } from "../../hooks/useParityCheck";
 import type { PaydayCapture, PaydayEdits, ParitySettings } from "../../api/plan";
 import { ACCOUNT_KEYS, isAutoSource, type AccountKey } from "../../lib/balances";
 import { dayMonth, monthName } from "../../lib/parity";
-import { paydayPlan, type PaydayStep } from "../../lib/payday";
+import { livePaydayMonth, paydayPlan, type PaydayStep } from "../../lib/payday";
 import { flexSchedule } from "../../lib/repayments";
 import { currentNetMonthly } from "../../lib/remuneration";
 import { totalSpend } from "../../lib/spend";
@@ -204,14 +204,12 @@ function StepRow({ step, onToggle, disabled }: { step: PaydayStep; onToggle: () 
  */
 export default function PaydayPlan() {
   const today = londonToday();
-  const current = today.slice(0, 7);
   const settings = useParitySettings();
   const update = useUpdateParitySettings();
   const [picked, setPicked] = useState<string | null>(null);
 
-  // Until the 10th, last month's page is still the live one: its salary landed
-  // late last month and its plan is still playing out.
-  const live = Number(today.slice(8, 10)) <= 10 ? addMonths(current, -1) : current;
+  // Until the 10th, last month's page is still the live one (`livePaydayMonth`).
+  const live = livePaydayMonth(today);
   const saved = settings.data?.paydayMonths ?? [];
   const base = saved.length ? saved : DEFAULT_MONTHS;
   // Once the live month runs past the last page, the pages run on to it, with no gaps.
@@ -446,6 +444,7 @@ function PaydayMonth({
     expectedSalary: projected > 0 ? projected : currentNetMonthly(remuneration.data ?? []),
     flex,
     ticksFor: (m) => settings.payday[m] ?? {},
+    countUnticked: month === livePaydayMonth(today),
   });
   const plan = planWith(balances);
   // Recapture reads the live figures, not the frozen ones.
@@ -534,7 +533,8 @@ function PaydayMonth({
     setCapture({
       at: new Date().toISOString(),
       balances,
-      check: { budget: n.budget, flex: n.flex, bills: n.bills, billsWhy: n.billsWhy, total: n.total },
+      // Without the unticked steps: those follow the ticks, captured or not.
+      check: { budget: n.budget, flex: n.flex, bills: n.bills, billsWhy: n.billsWhy, total: n.total - n.toGo },
     });
   };
 
@@ -575,7 +575,7 @@ function PaydayMonth({
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">Accounts</p>
                 <p className="text-[11px] leading-snug text-gray-400">
-                  {endLabel}: {balancesNote}. {onLabel}: what you want in each once {targetName}'s payday is done.
+                  {endLabel}: {balancesNote}. {onLabel}: what you want in each, with steps not ticked yet still counted.
                 </p>
               </div>
               {/* This page's own Capture balances, separate from the Budget tab's:
@@ -692,7 +692,7 @@ function PaydayMonth({
             </div>
           </section>
 
-        {/* Payday, and what the accounts should hold on the 1st once it's done. */}
+        {/* Payday, and what the accounts should hold on the 1st: once it's done, plus any step not ticked yet. */}
         <section className={`${SURFACE} flex flex-col overflow-hidden`}>
           <p className="px-4 pt-3 text-sm font-semibold text-gray-800 dark:text-gray-100 sm:px-6">{targetName}'s payday</p>
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -709,8 +709,11 @@ function PaydayMonth({
           {(() => {
             // Captured on this page: the check stays as it was then; later
             // changes to the budget, Flex or bills don't move it.
+            // Steps not ticked yet always follow the checklist: ticking one
+            // takes it off, captured or not.
             const frozen = pcap?.check ?? null;
-            const n = frozen ?? alloc.needed;
+            const { toGo, toGoWhy } = alloc.needed;
+            const n = frozen ? { ...frozen, toGo, toGoWhy, total: frozen.total + toGo } : alloc.needed;
             const diff = Math.round(planTotal - n.total);
             const ok = diff === 0;
             const row = "flex items-baseline justify-between gap-3";
@@ -755,6 +758,18 @@ function PaydayMonth({
                       </span>
                       <span>{gbp0(n.bills)}</span>
                     </p>
+                  )}
+                  {n.toGo > 0.5 && (
+                    <div>
+                      <p className={row}>
+                        <span>
+                          <span className={op}>+</span>Steps not ticked yet
+                        </span>
+                        <span>{gbp0(n.toGo)}</span>
+                      </p>
+                      {/* Which ones, in plain sight: a hover tip can't be read on a phone. */}
+                      <p className="pl-4 text-[11px] leading-snug text-gray-400">{n.toGoWhy}</p>
+                    </div>
                   )}
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
