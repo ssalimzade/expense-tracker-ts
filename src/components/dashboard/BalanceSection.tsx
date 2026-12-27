@@ -435,20 +435,25 @@ export default function BalanceSection({ month, figures }: { month: string; figu
   const effectiveValue = (key: BalanceCardKey): number =>
     key === "diff_in_bills" ? diffInBills : effectiveBalance(key, draft, live, isCurrentMonth);
 
+  // Typing a figure (0 included: an emptied account is a real £0) pins an auto
+  // card as a manual override that persists.
   function commit(key: keyof BalanceValues, value: number) {
     const next: BalanceValues = { ...draft, [key]: value };
-    if (isAutoSource(key)) {
-      if (value === 0) {
-        // Cleared the field → fall back to the live account balance. A
-        // captured month shows saved figures, so the bank's goes in as one.
-        (next as Record<string, unknown>)[`${key}_manual`] = false;
-        const bank = live[key as keyof typeof live];
-        if (captured && isCurrentMonth && typeof bank === "number") (next as Record<string, unknown>)[key] = bank;
-      } else {
-        // Editing an auto card pins it as a manual override that persists.
-        (next as Record<string, unknown>)[`${key}_manual`] = true;
-      }
-    }
+    if (isAutoSource(key)) (next as Record<string, unknown>)[`${key}_manual`] = true;
+    setDraft(next);
+    save.mutate(next);
+  }
+
+  // Emptying the field (or the Live chip) hands the card back to the account's
+  // live balance. With no live figure (a past month, or no feed) the saved one
+  // would come straight back, so it goes to £0. A captured month shows saved
+  // figures, so the bank's goes in as one.
+  function backToLive(key: BalanceCardKey) {
+    if (!isAutoSource(key)) return;
+    const next: BalanceValues = { ...draft, [`${key}_manual`]: false };
+    const bank = live[key];
+    if (!isCurrentMonth || typeof bank !== "number") next[key] = 0;
+    else if (captured) next[key] = bank;
     setDraft(next);
     save.mutate(next);
   }
@@ -498,6 +503,11 @@ export default function BalanceSection({ month, figures }: { month: string; figu
     const val = effectiveValue(key);
     const reports = key === "diff_in_bills"; // reported, not summed
     const { text, bg, border } = cardStyle(val, reports);
+    // A pinned override on a card that could be following the bank: say so,
+    // with the bank's figure and a one-tap way back to it.
+    const bank = isAutoSource(key) ? live[key] : undefined;
+    const pinned =
+      isAutoSource(key) && draft[`${key}_manual`] && isCurrentMonth && !captured && typeof bank === "number";
     return (
       <div
         key={key}
@@ -521,6 +531,7 @@ export default function BalanceSection({ month, figures }: { month: string; figu
             <MoneyInput
               value={val}
               onCommit={(v) => commit(key, v)}
+              onClear={isAutoSource(key) ? () => backToLive(key) : undefined}
               readOnly={reports}
               allowNegative
               pound
@@ -530,6 +541,22 @@ export default function BalanceSection({ month, figures }: { month: string; figu
             />
           </div>
         </div>
+        {pinned && (
+          <button
+            type="button"
+            // Never disabled while a save is in flight: tapping it from a field
+            // mid-edit blurs (and saves) that edit first, and the tap must still
+            // land. Saves run one at a time, so this one goes last.
+            onClick={() => backToLive(key)}
+            title={`Your figure, not the bank's. Tap to follow the live balance again (${gbp(bank)}).`}
+            className="mx-auto mt-1 flex max-w-full items-center gap-1 rounded-full bg-[#6366f1]/10 px-2 py-0.5 text-[10px] font-semibold text-[#4f46e5] ring-1 ring-[#6366f1]/25 transition hover:bg-[#6366f1]/15 disabled:opacity-50 dark:text-[#a5b4fc] sm:text-[11px]"
+          >
+            <svg viewBox="0 0 20 20" fill="currentColor" className="h-3 w-3 shrink-0" aria-hidden>
+              <path fillRule="evenodd" d="M15.31 4.69a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-.75.75h-3.5a.75.75 0 0 1 0-1.5h1.7A5.5 5.5 0 1 0 15.5 12a.75.75 0 0 1 1.47.3A7 7 0 1 1 14.56 6.3V5.44a.75.75 0 0 1 .75-.75Z" clipRule="evenodd" />
+            </svg>
+            <span className="truncate tabular-nums">Live {gbp0(bank)}</span>
+          </button>
+        )}
       </div>
     );
   };

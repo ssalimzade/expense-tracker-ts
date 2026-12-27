@@ -376,30 +376,43 @@ function PaydayMonth({
     return bank(k) ?? values[k] ?? 0;
   };
   const shown = (k: AccountKey): number => (pcap ? pcap.balances[k] ?? 0 : liveShown(k));
-  // Same rule as the Budget tab: typing a figure pins it; clearing it goes
-  // back to the bank's.
+  // Same rule as the Budget tab: typing a figure pins it, a typed 0 included
+  // (an emptied account is a real £0); only an emptied field goes back to the bank's.
   const commitBalance = (k: AccountKey, n: number) => {
     if (pcap) {
-      // Captured here: a change goes into this page's frozen copy only; a
-      // cleared bank card takes the figure it would show uncaptured.
-      const v = n === 0 && isAutoSource(k) ? liveShown(k) : n;
-      setCapture({ ...pcap, balances: { ...pcap.balances, [k]: Math.round(v * 100) / 100 } });
+      // Captured here: a change goes into this page's frozen copy only.
+      setCapture({ ...pcap, balances: { ...pcap.balances, [k]: Math.round(n * 100) / 100 } });
     } else if (shared) {
       const next = { ...values, [k]: n } as BalanceValues;
-      if (isAutoSource(k)) (next as unknown as Record<string, unknown>)[`${k}_manual`] = n !== 0;
-      // Captured on the Budget tab, the saved figure is what shows: a cleared
-      // card gets the bank's in, not £0.
-      const b = bank(k);
-      if (budgetCaptured && n === 0 && b != null) (next as unknown as Record<string, unknown>)[k] = b;
+      if (isAutoSource(k)) (next as unknown as Record<string, unknown>)[`${k}_manual`] = true;
       setDraft(next);
       // Back to the saved row once the save (and its refetch) is done — or failed.
       saveBalance.mutate(next, { onSettled: () => setDraft(null) });
     } else {
-      // A bank-fed card cleared goes back to the bank; Marcus has no bank, so
-      // only typing its Budget-tab figure back clears the edit.
-      const b = isAutoSource(k) ? bank(k) : values.savings;
-      const reset = isAutoSource(k) ? n === 0 || (b != null && Math.abs(n - b) < 0.5) : Math.abs(n - (b ?? 0)) < 0.5;
-      edit("balances", k, reset ? null : n);
+      // Typing the bank's own figure (or, for Marcus, the Budget tab's) back
+      // is the same as no edit.
+      const b = isAutoSource(k) ? bank(k) : values.savings ?? 0;
+      edit("balances", k, b != null && Math.abs(n - b) < 0.5 ? null : n);
+    }
+  };
+  /** An emptied bank card (or its "typed" link): follow the bank's figure again. */
+  const clearBalance = (k: AccountKey) => {
+    if (!isAutoSource(k)) return;
+    const b = bank(k);
+    if (pcap) {
+      // Captured here: the frozen copy takes the figure it would show uncaptured.
+      setCapture({ ...pcap, balances: { ...pcap.balances, [k]: Math.round(liveShown(k) * 100) / 100 } });
+    } else if (shared) {
+      const next = { ...values, [`${k}_manual`]: false } as BalanceValues;
+      // With no bank figure to show, the saved one would come straight back,
+      // so it goes to £0. Captured on the Budget tab, the saved figure is what
+      // shows, so the bank's goes in as one.
+      if (b == null) next[k] = 0;
+      else if (budgetCaptured) next[k] = b;
+      setDraft(next);
+      saveBalance.mutate(next, { onSettled: () => setDraft(null) });
+    } else {
+      edit("balances", k, null);
     }
   };
   const balances: Record<string, number> = {};
@@ -624,8 +637,10 @@ function PaydayMonth({
                         ) : typed ? (
                           <button
                             type="button"
-                            onClick={() => commitBalance(k, 0)}
-                            disabled={shared ? saveBalance.isPending : !canEdit}
+                            onClick={() => clearBalance(k)}
+                            // Not disabled mid-save: a tap from a field being edited saves
+                            // that edit first, and the tap must still land after it.
+                            disabled={!shared && !canEdit}
                             title={b != null ? `Typed in — use the bank's ${signed(b)}` : "Typed in — use the bank's figure"}
                             className="block whitespace-nowrap text-left text-[10px] font-semibold text-[#b07a35] underline decoration-dotted underline-offset-2 hover:text-[#8a5a1c] dark:text-[#e8c38f]"
                           >
@@ -638,6 +653,7 @@ function PaydayMonth({
                       <MoneyInput
                         value={a.now}
                         onCommit={(n) => commitBalance(k, n)}
+                        onClear={isAutoSource(k) ? () => clearBalance(k) : undefined}
                         allowNegative
                         ariaLabel={`${a.label} on ${endLabel}`}
                         className={`${INPUT} ${typed ? "ring-[#d9a86a]/60" : "ring-gray-200 dark:ring-gray-700"} ${a.now < -0.5 ? BAD : ""}`}
