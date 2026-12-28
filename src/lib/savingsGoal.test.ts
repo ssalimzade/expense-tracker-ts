@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SavingsRow } from "../types/savings";
-import { addMonths, averageSaved, balanceNow, firstSavingMonth, goalOutlook, monthlyFor, monthsBetween, monthsToGoal, reachMonth, spanLabel } from "./savingsGoal";
+import { addMonths, averageSaved, balanceNow, firstSavingMonth, goalOutlook, monthlyFor, monthsBetween, monthsToGoal, plannedOutlook, reachMonth, spanLabel } from "./savingsGoal";
 
 const row = (month: string, savings: number, ending: number): SavingsRow => ({
   start_date: `${month}-01`,
@@ -138,5 +138,38 @@ describe("goalOutlook", () => {
 
   it("treats a £0 plan as none and caps progress at 100%", () => {
     expect(goalOutlook({ ...goal, monthly: 0 }, 30_000, "2026-11")).toMatchObject({ remaining: 0, pct: 100, plan: null });
+  });
+});
+
+describe("plannedOutlook", () => {
+  const goal = { id: "g", name: "Costs", target: 5_000, start: null, deadline: null, saved: null, monthly: 800 };
+  const rows = [row("2026-12", 30, 1_000), row("2027-01", 200, 1_200), row("2027-02", 3_000, 4_200), row("2027-03", 800, 5_000), row("2027-04", 800, 5_800)];
+
+  it("reaches the goal in the first month whose balance covers it", () => {
+    expect(plannedOutlook(goal, rows, 1_000, "2026-12")).toEqual({ month: "2027-03", until: "2027-03", balance: 5_000 });
+  });
+
+  it("doesn't need the rows in order", () => {
+    expect(plannedOutlook(goal, [...rows].reverse(), 1_000, "2026-12")?.month).toBe("2027-03");
+  });
+
+  it("follows the whole balance, even before the goal's start", () => {
+    expect(plannedOutlook({ ...goal, start: "2027-03" }, rows, 1_000, "2026-12")?.month).toBe("2027-03");
+  });
+
+  it("says where the plan ends when it falls short", () => {
+    const blank = row("2027-05", 0, 5_800);
+    expect(plannedOutlook({ ...goal, target: 9_000 }, [...rows, blank], 1_000, "2026-12")).toEqual({ month: null, until: "2027-04", balance: 5_800 });
+  });
+
+  it("adds savings to a goal's own amount, from its start", () => {
+    const own = { ...goal, saved: 500, target: 4_000 };
+    expect(plannedOutlook(own, rows, 500, "2026-12")).toEqual({ month: "2027-03", until: "2027-03", balance: 4_500 });
+    expect(plannedOutlook({ ...own, start: "2027-03" }, rows, 500, "2026-12")).toEqual({ month: null, until: "2027-04", balance: 2_100 });
+  });
+
+  it("is null with nothing planned", () => {
+    expect(plannedOutlook(goal, rows.slice(0, 1), 1_000, "2026-12")).toBeNull();
+    expect(plannedOutlook(goal, [...rows.slice(0, 1), row("2027-01", 0, 1_000)], 1_000, "2026-12")).toBeNull();
   });
 });

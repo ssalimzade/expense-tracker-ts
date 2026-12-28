@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { SavingsGoal, SavingsRow } from "../../types/savings";
 import { useDeleteSavingsGoal, useSaveSavingsGoal, useSavingsGoals } from "../../hooks/useSavings";
 import { formatMonthLabelMid, gbp0, toMonthKey } from "../../lib/format";
-import { MAX_MONTHS, addMonths, averageSaved, balanceNow, goalOutlook, monthlyFor, monthsToGoal, reachMonth, spanLabel } from "../../lib/savingsGoal";
+import { MAX_MONTHS, addMonths, averageSaved, balanceNow, goalOutlook, monthlyFor, monthsBetween, monthsToGoal, plannedOutlook, reachMonth, spanLabel } from "../../lib/savingsGoal";
 import { QueryState } from "../common";
 import { HeroProgress } from "../Hero";
 import MoneyInput from "../MoneyInput";
@@ -21,6 +21,11 @@ const surface = "rounded-3xl bg-white ring-1 ring-gray-100 dark:bg-gray-900 dark
 const sectionLabel = "text-xs font-bold uppercase tracking-[0.14em] text-gray-400";
 const primaryBtn =
   "rounded-2xl bg-gray-900 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-gray-700 disabled:opacity-50 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200";
+
+/** How a reach month compares with the deadline, from the months to spare. */
+const deadlineNote = (early: number) =>
+  early > 0 ? `${spanLabel(early)} early` : early === 0 ? "right on the deadline" : `${spanLabel(-early)} late`;
+const deadlineTone = (early: number) => (early >= 0 ? "text-[#5d7a45] dark:text-[#a9c48f]" : "text-rose-500");
 
 const storedId = () => {
   try {
@@ -131,6 +136,7 @@ export default function SavingsGoals({
             // A fresh planner per goal, so the slider starts from that goal's numbers.
             key={selected.id}
             goal={selected}
+            rows={rows}
             saved={savedFor(selected)}
             average={average}
             current={current}
@@ -165,6 +171,7 @@ export default function SavingsGoals({
 
 function GoalCard({
   goal,
+  rows,
   saved,
   average,
   current,
@@ -174,6 +181,7 @@ function GoalCard({
   onSavePlan,
 }: {
   goal: SavingsGoal;
+  rows: SavingsRow[];
   saved: number;
   average: number | null;
   current: string;
@@ -218,6 +226,8 @@ function GoalCard({
   const far = months > MAX_MONTHS;
   const reach = reachMonth(first, far ? 0 : months);
   const early = monthsLeft !== null && !far ? monthsLeft - months : null;
+
+  const planned = plannedOutlook(goal, rows, saved, current);
 
   const presets = [
     usual !== null ? { label: "Your average", value: usual, title: "Average monthly savings over the last 12 months" } : null,
@@ -317,6 +327,8 @@ function GoalCard({
               </div>
             )}
 
+            {planned && <PlannedMonths goal={goal} saved={saved} planned={planned} />}
+
             <div className="flex items-center justify-between gap-3">
               <p className={sectionLabel}>Save each month</p>
               <MoneyInput
@@ -404,18 +416,14 @@ function GoalCard({
                 <p className="mt-0.5 text-2xl font-extrabold tabular-nums tracking-tight">{far ? "—" : formatMonthLabelMid(reach)}</p>
                 <p
                   className={`mt-0.5 truncate text-[11px] ${
-                    early === null ? "text-gray-400" : early >= 0 ? "font-semibold text-[#5d7a45] dark:text-[#a9c48f]" : "font-semibold text-rose-500"
+                    early === null ? "text-gray-400" : `font-semibold ${deadlineTone(early)}`
                   }`}
                 >
                   {far
                     ? "save more a month"
                     : early === null
                       ? "no deadline set"
-                      : early > 0
-                        ? `${spanLabel(early)} early`
-                        : early === 0
-                          ? "right on the deadline"
-                          : `${spanLabel(-early)} late`}
+                      : deadlineNote(early)}
                 </p>
               </div>
             </div>
@@ -440,6 +448,40 @@ function GoalCard({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** When the goal lands on the amounts already planned month by month — whatever the slider says. */
+function PlannedMonths({
+  goal,
+  saved,
+  planned: { month, until, balance },
+}: {
+  goal: SavingsGoal;
+  saved: number;
+  planned: NonNullable<ReturnType<typeof plannedOutlook>>;
+}) {
+  const early = month && goal.deadline ? monthsBetween(month, goal.deadline) : null;
+  // From the rounded ends, so the sum adds up as shown.
+  const added = Math.round(balance) - Math.round(saved);
+  return (
+    <div className="mb-5 rounded-2xl bg-gray-50 px-4 py-3 dark:bg-gray-800/50">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">With your planned months</p>
+      <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-2xl font-extrabold tabular-nums tracking-tight">
+          {month ? formatMonthLabelMid(month) : `${gbp0(Math.max(1, Math.round(goal.target - balance)))} short`}
+        </span>
+        {month === null ? (
+          <span className="text-xs text-gray-400">when your plan ends in {formatMonthLabelMid(until)}</span>
+        ) : (
+          early !== null && <span className={`text-xs font-semibold ${deadlineTone(early)}`}>{deadlineNote(early)}</span>
+        )}
+      </p>
+      <p className="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+        {gbp0(saved)} now {added < 0 ? "−" : "+"} {gbp0(Math.abs(added))} planned by {formatMonthLabelMid(until)} ={" "}
+        <span className="font-semibold text-gray-700 dark:text-gray-200">{gbp0(balance)}</span>
+      </p>
     </div>
   );
 }
