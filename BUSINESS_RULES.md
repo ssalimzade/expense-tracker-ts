@@ -274,6 +274,29 @@ The Budget tab's check is just the verdict: Remaining against Total Balance —
 - The list is stored in `app_config.direct_debits` and starts from the table
   above until it's first saved.
 
+## Repayments pushed to Monzo
+
+Each month's Flex repayments in the budget categories (not Savings) are pushed
+on the 1st as one synthetic Monzo row per category, dated the 1st, so they
+count as that month's spend.
+
+- **Once pushed, a month's figures are kept.** The budget was planned against
+  them. A re-sync recomputes from the schedule as it stands now, and paying
+  Flex down early shrinks that schedule, so a re-sync mid-month can drop spend
+  that was really there.
+- **A month can be changed until its 10th, then it's locked**: no re-sync and
+  no remove, enforced by the server as well as the app. From the 11th it's the
+  live payday month (the same day rule as Payday), so on 28 Dec November and
+  December are locked and January is still open. Correcting a locked month
+  takes SQL on the database.
+- **Replacing** an open month goes through a confirm that lists each
+  category's pushed amount against the new one and the change in the total.
+  The app sends the figures it showed; the server refuses if the repayments
+  changed since, or if the request didn't confirm at all.
+- **Removing** is offered only for a future month (the current one would be
+  pushed again by the next auto-sync) and needs the same confirm.
+- A month never pushed syncs freely, and the auto-push on the 1st still runs.
+
 ## Where things live
 
 - The payday accounts table, checklist, next month's repayments and the direct debits live in

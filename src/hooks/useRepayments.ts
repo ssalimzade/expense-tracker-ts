@@ -6,6 +6,7 @@ import {
   restoreRepayment,
   fetchSyntheticRepayments,
   syncSyntheticRepayments,
+  previewSyntheticRepayments,
   deleteSyntheticRepayments,
   fetchRepaymentCategories,
   addRepaymentCategory,
@@ -70,21 +71,53 @@ export function useSyntheticRepayments() {
   });
 }
 
+/** What syncing `month` would push now — fetched only while a confirm is open. */
+export function useSyntheticPreview(month: string | null) {
+  return useQuery({
+    queryKey: ["repayments", "synthetic", "preview", month],
+    queryFn: () => previewSyntheticRepayments(month as string),
+    enabled: month !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** The server's reason for a refusal ("… is locked"), else the fallback. */
+const refusal = (e: unknown, fallback: string): Error => {
+  const m = e instanceof Error ? /^409 [^:]*: (.*)$/s.exec(e.message) : null;
+  if (m) {
+    try {
+      const detail = JSON.parse(m[1])?.detail;
+      if (typeof detail === "string") return new Error(detail);
+    } catch {
+      /* not JSON: fall through */
+    }
+  }
+  return new Error(fallback);
+};
+
 export function useSyncSyntheticRepayments() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (month: string) => syncSyntheticRepayments(month),
-    meta: { success: "Synced to Monzo", error: "Couldn't sync repayments" },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repayments", "synthetic"] }),
+    // `expect` = the totals the user confirmed; given only when replacing.
+    mutationFn: ({ month, expect }: { month: string; expect?: Record<string, number> }) =>
+      syncSyntheticRepayments(month, expect ? { expect } : undefined).catch((e) => {
+        throw refusal(e, "Couldn't sync repayments");
+      }),
+    meta: { success: "Synced to Monzo" },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["repayments", "synthetic"] }),
   });
 }
 
 export function useDeleteSyntheticRepayments() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (month: string) => deleteSyntheticRepayments(month),
-    meta: { success: "Removed from Monzo", error: "Couldn't remove entries" },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repayments", "synthetic"] }),
+    mutationFn: (month: string) =>
+      deleteSyntheticRepayments(month).catch((e) => {
+        throw refusal(e, "Couldn't remove entries");
+      }),
+    meta: { success: "Removed from Monzo" },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["repayments", "synthetic"] }),
   });
 }
 

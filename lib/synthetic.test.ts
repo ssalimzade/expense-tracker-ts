@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { categoryTotals } from "./synthetic";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  categoryTotals,
+  deleteMonth,
+  lastLockedMonth,
+  lockReason,
+  syncMonth,
+  SyntheticLocked,
+} from "./synthetic";
+import { livePaydayMonth } from "../src/lib/payday";
+import type { Sql } from "./db";
 import { makeTransactionId } from "./hash";
 import { fakeSql, type TxFixture } from "./testSql";
 
@@ -194,5 +203,115 @@ describe("which categories are eligible", () => {
   it("never counts Savings, budgeted or not", async () => {
     expect(await withCategory("Savings")).toEqual({});
     expect(await withCategory("Savings", { "2026-03": { Savings: 500 } })).toEqual({});
+  });
+});
+
+describe("when a pushed month locks", () => {
+  it("stays changeable until its 10th, then locks from the 11th", () => {
+    expect(lastLockedMonth("2026-12-10")).toBe("2026-11");
+    expect(lastLockedMonth("2026-12-11")).toBe("2026-12");
+    expect(lastLockedMonth("2027-01-05")).toBe("2026-12");
+  });
+
+  it("follows the Payday page's live-month rule exactly", () => {
+    for (const day of ["2026-01-01", "2026-01-10", "2026-01-11", "2026-12-31", "2027-03-10", "2027-03-11"]) {
+      expect(lastLockedMonth(day)).toBe(livePaydayMonth(day));
+    }
+  });
+
+  it("never locks a month that was never pushed", () => {
+    expect(lockReason(false, "2026-11", "2026-12-28")).toBeNull();
+  });
+
+  it("locks a pushed month on 28 Dec up to December, not January", () => {
+    expect(lockReason(true, "2026-11", "2026-12-28")).toMatch(/locked/);
+    expect(lockReason(true, "2026-12", "2026-12-28")).toMatch(/locked/);
+    expect(lockReason(true, "2027-01", "2026-12-28")).toBeNull();
+  });
+});
+
+/**
+ * fakeSql plus the synthetic rows in monzo_transactions: the reads, inserts
+ * and deletes synthetic.ts sends, served from a map so a test can see what
+ * a refused sync left behind.
+ */
+function withMonzo(base: Sql, monzo: Map<string, { description: string; amount: number }>): Sql {
+  const query = async (text: string, params: any[] = []) => {
+    if (/^SELECT .* FROM monzo_transactions WHERE id = ANY/.test(text)) {
+      return (params[0] as string[])
+        .filter((id) => monzo.has(id))
+        .map((id) => ({ id, created_iso: "2026-12-01T00:00:00", ...monzo.get(id)! }));
+    }
+    if (/SELECT id FROM monzo_transactions WHERE id LIKE/.test(text)) return [...monzo.keys()].map((id) => ({ id }));
+    if (/DELETE FROM monzo_transactions/.test(text)) {
+      for (const id of params[0] as string[]) monzo.delete(id);
+      return [];
+    }
+    if (/INSERT INTO monzo_transactions/.test(text)) {
+      monzo.set(params[0], { description: params[2], amount: params[3] });
+      return [];
+    }
+    return (base as any).query(text, params);
+  };
+  return Object.assign((...a: any[]) => (base as any)(...a), { query }) as unknown as Sql;
+}
+
+describe("syncing and removing a pushed month", () => {
+  const sofa = flex("SOFA", [split("2027-01-01", -40)], "2026-12-10T10:00:00");
+  let monzo: Map<string, { description: string; amount: number }>;
+  let sql: Sql;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-28T12:00:00Z"));
+    monzo = new Map([
+      ["tx_created_000072", { description: "Other", amount: -198.96 }],
+      ["tx_created_000080", { description: "Shopping", amount: -100 }],
+    ]);
+    sql = withMonzo(
+      fakeSql({
+        transactions: [sofa],
+        config: {
+          scheduled_repayment_flags: await flagsFor([[sofa, "Shopping"]]),
+          synthetic_repayments: { "2026-12": ["tx_created_000072"], "2027-01": ["tx_created_000080"] },
+        },
+      }),
+      monzo,
+    );
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("refuses to re-sync a locked month and leaves its rows alone", async () => {
+    await expect(syncMonth(sql, "2026-12", { replace: true, expect: {} })).rejects.toBeInstanceOf(SyntheticLocked);
+    expect(monzo.get("tx_created_000072")?.amount).toBe(-198.96);
+  });
+
+  it("refuses to remove a locked month", async () => {
+    await expect(deleteMonth(sql, "2026-12")).rejects.toBeInstanceOf(SyntheticLocked);
+    expect(monzo.has("tx_created_000072")).toBe(true);
+  });
+
+  it("won't replace an unlocked pushed month without a confirm", async () => {
+    await expect(syncMonth(sql, "2027-01")).rejects.toThrow(/confirm/);
+    expect(monzo.has("tx_created_000080")).toBe(true);
+  });
+
+  it("won't replace it when the confirmed figures are out of date", async () => {
+    await expect(
+      syncMonth(sql, "2027-01", { replace: true, expect: { Shopping: 100 } }),
+    ).rejects.toThrow(/changed since/);
+    expect(monzo.get("tx_created_000080")?.amount).toBe(-100);
+  });
+
+  it("replaces it with the figures the user confirmed", async () => {
+    const out = await syncMonth(sql, "2027-01", { replace: true, expect: { Shopping: 40 } });
+    expect(monzo.has("tx_created_000080")).toBe(false);
+    expect(out.filter((r) => r.month === "2027-01").map((r) => [r.category, r.amount])).toEqual([["Shopping", -40]]);
+  });
+
+  it("treats a month whose rows were deleted by hand as not pushed", async () => {
+    monzo.delete("tx_created_000080");
+    const out = await syncMonth(sql, "2027-01");
+    expect(out.filter((r) => r.month === "2027-01").map((r) => r.amount)).toEqual([-40]);
   });
 });

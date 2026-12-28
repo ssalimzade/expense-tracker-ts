@@ -67,6 +67,8 @@ import {
   syncMonth,
   deleteMonth,
   autoSyncCurrent,
+  categoryTotals,
+  SyntheticLocked,
 } from "../lib/synthetic";
 
 // Worker bindings: the Neon URL plus the static-assets fetcher (the built SPA).
@@ -91,7 +93,7 @@ const BALANCE_DEFAULTS = {
   amex_manual: false,
   captured_at: null as string | null,
 };
-const MONTH_RE = /^\d{4}-\d{2}$/;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MAIN_CATEGORIES = [
   "Groceries", "Lunch", "Social Life", "Shopping", "Sports",
   "Transport", "Mobile", "Barber", "Other", "Travel",
@@ -228,13 +230,37 @@ app.post("/repayments", async (c) => {
 
 // Synthetic (manual) Monzo rows generated from the repayment amounts.
 app.get("/repayments/synthetic", async (c) => c.json(await listSynthetic(sqlOf(c))));
+// What a sync would push now, without writing — for the replace confirmation.
+app.get("/repayments/synthetic/preview/:month", async (c) => {
+  const month = c.req.param("month");
+  if (!MONTH_RE.test(month)) return c.json({ detail: "month must be YYYY-MM" }, 400);
+  return c.json({ month, totals: await categoryTotals(sqlOf(c), month) });
+});
 app.post("/repayments/synthetic/sync", async (c) => {
   const b = await c.req.json();
-  return c.json(await syncMonth(sqlOf(c), b.month));
+  if (!MONTH_RE.test(String(b?.month ?? ""))) return c.json({ detail: "month must be YYYY-MM" }, 400);
+  const expect =
+    b.expect && typeof b.expect === "object" && !Array.isArray(b.expect)
+      ? (b.expect as Record<string, number>)
+      : undefined;
+  try {
+    return c.json(await syncMonth(sqlOf(c), b.month, { replace: b.replace === true, expect }));
+  } catch (e) {
+    if (e instanceof SyntheticLocked) return c.json({ detail: e.message }, 409);
+    throw e;
+  }
 });
+// Removing needs ?confirm=1, so only the app's confirm step can do it.
 app.delete("/repayments/synthetic/:month", async (c) => {
-  await deleteMonth(sqlOf(c), c.req.param("month"));
-  return c.json({ month: c.req.param("month"), deleted: true });
+  const month = c.req.param("month");
+  if (!MONTH_RE.test(month)) return c.json({ detail: "month must be YYYY-MM" }, 400);
+  if (c.req.query("confirm") !== "1") return c.json({ detail: "confirm=1 is required to remove a month" }, 409);
+  try {
+    return c.json({ month, deleted: await deleteMonth(sqlOf(c), month) });
+  } catch (e) {
+    if (e instanceof SyntheticLocked) return c.json({ detail: e.message }, 409);
+    throw e;
+  }
 });
 
 app.get("/repayment-categories", async (c) =>
