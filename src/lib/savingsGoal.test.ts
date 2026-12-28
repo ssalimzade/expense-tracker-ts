@@ -146,7 +146,7 @@ describe("plannedOutlook", () => {
   const rows = [row("2026-12", 30, 1_000), row("2027-01", 200, 1_200), row("2027-02", 3_000, 4_200), row("2027-03", 800, 5_000), row("2027-04", 800, 5_800)];
 
   it("reaches the goal in the first month whose balance covers it", () => {
-    expect(plannedOutlook(goal, rows, 1_000, "2026-12")).toEqual({ month: "2027-03", since: "2027-01", until: "2027-03", balance: 5_000 });
+    expect(plannedOutlook(goal, rows, 1_000, "2026-12")).toEqual({ month: "2027-03", since: "2027-01", until: "2027-03", balance: 5_000, then: null });
   });
 
   it("doesn't need the rows in order", () => {
@@ -159,13 +159,21 @@ describe("plannedOutlook", () => {
 
   it("says where the plan ends when it falls short", () => {
     const blank = row("2027-05", 0, 5_800);
-    expect(plannedOutlook({ ...goal, target: 9_000 }, [...rows, blank], 1_000, "2026-12")).toEqual({ month: null, since: "2027-01", until: "2027-04", balance: 5_800 });
+    expect(plannedOutlook({ ...goal, target: 9_000 }, [...rows, blank], 1_000, "2026-12")).toEqual({ month: null, since: "2027-01", until: "2027-04", balance: 5_800, then: { from: "2027-05", month: "2027-08" } });
   });
 
   it("adds savings to a goal's own amount, from its start", () => {
     const own = { ...goal, saved: 500, target: 4_000 };
-    expect(plannedOutlook(own, rows, 500, "2026-12")).toEqual({ month: "2027-03", since: "2027-01", until: "2027-03", balance: 4_500 });
-    expect(plannedOutlook({ ...own, start: "2027-03" }, rows, 500, "2026-12")).toEqual({ month: null, since: "2027-03", until: "2027-04", balance: 2_100 });
+    expect(plannedOutlook(own, rows, 500, "2026-12")).toEqual({ month: "2027-03", since: "2027-01", until: "2027-03", balance: 4_500, then: null });
+    expect(plannedOutlook({ ...own, start: "2027-03" }, rows, 500, "2026-12")).toEqual({ month: null, since: "2027-03", until: "2027-04", balance: 2_100, then: { from: "2027-05", month: "2027-07" } });
+  });
+
+  it("carries on at the fixed amount once the plan runs out, if there is one", () => {
+    const more = { ...goal, target: 9_000 };
+    expect(plannedOutlook({ ...more, monthly: 3_200 }, rows, 1_000, "2026-12")?.then).toEqual({ from: "2027-05", month: "2027-05" });
+    expect(plannedOutlook({ ...more, start: "2027-09" }, rows, 1_000, "2026-12")?.then).toEqual({ from: "2027-09", month: "2027-12" });
+    expect(plannedOutlook({ ...more, monthly: null }, rows, 1_000, "2026-12")?.then).toBeNull();
+    expect(plannedOutlook({ ...more, monthly: 1 }, rows, 1_000, "2026-12")?.then).toBeNull();
   });
 
   it("counts a planned adjustment on its own, for the whole balance only", () => {
