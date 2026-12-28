@@ -284,11 +284,17 @@ count as that month's spend.
   them. A re-sync recomputes from the schedule as it stands now, and paying
   Flex down early shrinks that schedule, so a re-sync mid-month can drop spend
   that was really there.
-- **Past months are locked**: no re-sync and no remove, enforced by the server
-  as well as the app. Correcting one takes SQL on the database.
-- **The current or a future month** is replaced or removed only after a
-  confirm that lists each category's pushed amount against the new one and the
-  change in the total. The server refuses a replace the app didn't confirm.
+- **A month can be changed until its 10th, then it's locked**: no re-sync and
+  no remove, enforced by the server as well as the app. From the 11th it's the
+  live payday month (the same day rule as Payday), so on 28 Dec November and
+  December are locked and January is still open. Correcting a locked month
+  takes SQL on the database.
+- **Replacing** an open month goes through a confirm that lists each
+  category's pushed amount against the new one and the change in the total.
+  The app sends the figures it showed; the server refuses if the repayments
+  changed since, or if the request didn't confirm at all.
+- **Removing** is offered only for a future month (the current one would be
+  pushed again by the next auto-sync) and needs the same confirm.
 - A month never pushed syncs freely, and the auto-push on the 1st still runs.
 
 ## Where things live

@@ -73,7 +73,11 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         maxAge: 24 * 60 * 60 * 1000,
         buster: buildId,
         dehydrateOptions: {
-          shouldDehydrateQuery: (q) => q.state.status === "success" && q.queryKey[0] !== "worksheet",
+          // Not the worksheet, nor a re-sync preview (a confirm must never show saved figures).
+          shouldDehydrateQuery: (q) =>
+            q.state.status === "success" &&
+            q.queryKey[0] !== "worksheet" &&
+            q.queryKey[2] !== "preview",
         },
       }}
     >

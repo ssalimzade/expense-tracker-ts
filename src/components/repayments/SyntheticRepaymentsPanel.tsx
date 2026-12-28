@@ -6,6 +6,7 @@ import {
   useSyntheticPreview,
 } from "../../hooks/useRepayments";
 import { gbp, gbp0, formatMonthLabel, londonToday } from "../../lib/format";
+import { livePaydayMonth } from "../../lib/payday";
 import { catColor } from "../../lib/repayments";
 import { Card } from "../common";
 import type { SyntheticRepayment } from "../../types/repayment";
@@ -23,15 +24,18 @@ const LockIcon = () => (
   </svg>
 );
 
+const ROW = "grid grid-cols-[1fr_5.5rem_5.5rem] items-center gap-x-3 px-3";
+
 /**
  * Shows the synthetic Monzo rows generated from each month's repayment totals.
  * These are auto-created on the 1st of a new month (budget categories only —
  * Savings is excluded) so Flex repayments count as spend on the dashboard.
  *
- * Once a month is pushed its figures are what the budget was planned against,
- * so they're protected: a past month is locked (the server refuses too), and
- * the current or a future one is only replaced or removed after a confirm that
- * shows the pushed figures against what a sync would push now.
+ * Once pushed, a month's figures are what the budget runs on, so they're
+ * protected (the server enforces the same): a month can be re-synced only until
+ * its 10th — from the 11th it's the live payday month (livePaydayMonth) and
+ * locked — and replacing or removing always goes through a confirm that shows
+ * the pushed figures against what a sync would push now.
  */
 export default function SyntheticRepaymentsPanel({ visibleMonths }: Props) {
   const { data: synthetic = [] } = useSyntheticRepayments();
@@ -48,9 +52,11 @@ export default function SyntheticRepaymentsPanel({ visibleMonths }: Props) {
 
   const busy = sync.isPending || remove.isPending;
 
+  const today = londonToday();
+  const thisMonth = today.slice(0, 7);
+  const lockedUpTo = livePaydayMonth(today);
   // The repayment window skips to next month from the 8th, but the current
   // month is the one that auto-pushes — keep it listed so its state is visible.
-  const thisMonth = londonToday().slice(0, 7);
   const months = [...new Set([thisMonth, ...visibleMonths])].sort();
 
   return (
@@ -60,10 +66,8 @@ export default function SyntheticRepaymentsPanel({ visibleMonths }: Props) {
           Pushed to Monzo
         </h2>
         <p className="mt-1 text-xs text-gray-400">
-          Auto-created on the 1st from each month's repayment totals (budget
-          categories only) so they show as spend on the dashboard. Once pushed,
-          a month's figures are kept: past months are locked, and replacing the
-          current one asks first.
+          Each month's repayments are pushed on the 1st so they count as spend.
+          A month can be re-synced until its 10th, then it's locked.
         </p>
       </div>
 
@@ -74,7 +78,9 @@ export default function SyntheticRepaymentsPanel({ visibleMonths }: Props) {
           );
           const total = entries.reduce((sum, e) => sum + Math.abs(e.amount), 0);
           const synced = entries.length > 0;
-          const locked = synced && month < thisMonth;
+          const locked = synced && month <= lockedUpTo;
+          // The current month would just be pushed again by the next auto-sync.
+          const removable = month > thisMonth;
           const open = confirm?.month === month ? confirm : null;
 
           return (
@@ -92,9 +98,12 @@ export default function SyntheticRepaymentsPanel({ visibleMonths }: Props) {
                     <span className="text-xs text-gray-400">Not synced</span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   {locked ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                    <span
+                      title="Pushed figures can't be changed after the 10th"
+                      className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                    >
                       <LockIcon />
                       Locked
                     </span>
@@ -104,24 +113,26 @@ export default function SyntheticRepaymentsPanel({ visibleMonths }: Props) {
                         <button
                           disabled={busy}
                           onClick={() => setConfirm({ month, action: "replace" })}
-                          className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:bg-indigo-950 dark:text-indigo-300"
+                          className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:bg-indigo-950 dark:text-indigo-300"
                         >
-                          Re-sync…
+                          Re-sync
                         </button>
-                        <button
-                          disabled={busy}
-                          onClick={() => setConfirm({ month, action: "remove" })}
-                          className="rounded-lg px-2.5 py-1 text-xs font-medium text-gray-400 hover:text-red-600 disabled:opacity-50"
-                        >
-                          Remove…
-                        </button>
+                        {removable && (
+                          <button
+                            disabled={busy}
+                            onClick={() => setConfirm({ month, action: "remove" })}
+                            className="rounded-lg px-3 py-1.5 text-xs font-medium text-gray-500 hover:text-red-600 disabled:opacity-50 dark:text-gray-400 dark:hover:text-red-400"
+                          >
+                            Remove
+                          </button>
+                        )}
                       </>
                     )
                   ) : (
                     <button
                       disabled={busy}
                       onClick={() => sync.mutate({ month })}
-                      className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:bg-indigo-950 dark:text-indigo-300"
+                      className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:bg-indigo-950 dark:text-indigo-300"
                     >
                       Sync
                     </button>
@@ -129,16 +140,16 @@ export default function SyntheticRepaymentsPanel({ visibleMonths }: Props) {
                 </div>
               </div>
 
-              {open ? (
+              {open && !locked ? (
                 <ConfirmPanel
                   month={month}
                   action={open.action}
                   entries={entries}
                   busy={busy}
                   onCancel={() => setConfirm(null)}
-                  onConfirm={() => {
+                  onConfirm={(expect) => {
                     const done = { onSettled: () => setConfirm(null) };
-                    if (open.action === "replace") sync.mutate({ month, replace: true }, done);
+                    if (open.action === "replace") sync.mutate({ month, expect }, done);
                     else remove.mutate(month, done);
                   }}
                 />
@@ -172,101 +183,109 @@ interface ConfirmProps {
   entries: SyntheticRepayment[];
   busy: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  /** `expect`: the new totals the user saw, which the server checks against. */
+  onConfirm: (expect: Record<string, number>) => void;
 }
 
 /** Pushed figures against what would replace them, before anything is written. */
 function ConfirmPanel({ month, action, entries, busy, onCancel, onConfirm }: ConfirmProps) {
-  const preview = useSyntheticPreview(action === "replace" ? month : null);
+  const replacing = action === "replace";
+  const preview = useSyntheticPreview(replacing ? month : null);
   const pushed = new Map(entries.map((e) => [e.category, Math.abs(e.amount)]));
-  const next = action === "replace" ? preview.data?.totals : {};
-  const loading = action === "replace" && !next;
+  const next: Record<string, number> | undefined = replacing ? preview.data?.totals : {};
+  // While (re)fetching, the figures on screen may not be the ones that get pushed.
+  const loading = replacing && (!next || preview.isFetching);
 
   const categories = [...new Set([...pushed.keys(), ...Object.keys(next ?? {})])].sort();
   const pushedTotal = [...pushed.values()].reduce((s, v) => s + v, 0);
   const nextTotal = Object.values(next ?? {}).reduce((s, v) => s + v, 0);
   const delta = nextTotal - pushedTotal;
-  const same = !loading && Math.abs(delta) < 0.005 &&
+  const same =
+    replacing && !loading &&
     categories.every((c) => Math.abs((pushed.get(c) ?? 0) - ((next ?? {})[c] ?? 0)) < 0.005);
 
   const label = formatMonthLabel(month);
-  const title =
-    action === "replace"
-      ? `Replace ${label}'s pushed figures?`
-      : `Remove ${label}'s pushed figures?`;
 
   return (
-    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900/60 dark:bg-amber-950/30 sm:p-4">
-      <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">{title}</p>
+    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900/60 dark:bg-amber-950/30 sm:max-w-lg sm:p-4">
+      <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+        {replacing ? `Replace ${label}'s pushed figures?` : `Remove ${label}'s pushed figures?`}
+      </p>
       <p className="mt-0.5 text-xs text-amber-800/80 dark:text-amber-300/80">
-        {action === "replace"
-          ? "The budget was planned against the pushed figures. Replacing them changes this month's spend."
-          : "This takes the month's repayments out of its spend on the dashboard."}
+        {replacing
+          ? "The budget runs on the pushed figures. Replacing them changes this month's spend."
+          : "Its repayments stop counting as spend until it's pushed again on the 1st."}
       </p>
 
       {preview.isError ? (
-        <p className="mt-3 text-xs font-medium text-red-600">Couldn't work out the new figures.</p>
-      ) : loading ? (
+        <p className="mt-3 text-xs font-medium text-red-600 dark:text-red-400">
+          Couldn't work out the new figures.
+        </p>
+      ) : !next ? (
         <p className="mt-3 text-xs text-gray-400">Working out the new figures…</p>
       ) : (
         <div className="mt-3 overflow-hidden rounded-lg bg-white/80 dark:bg-gray-900/60">
-          <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 border-b border-gray-100 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:border-gray-800">
+          <div className={`${ROW} border-b border-gray-100 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:border-gray-800`}>
             <span>Category</span>
             <span className="text-right">Pushed</span>
-            <span className="w-20 text-right">{action === "replace" ? "New" : "After"}</span>
+            <span className="text-right">{replacing ? "New" : "After"}</span>
           </div>
           {categories.map((c) => {
             const was = pushed.get(c) ?? 0;
-            const now = (next ?? {})[c] ?? 0;
+            const now = next[c] ?? 0;
             const changed = Math.abs(was - now) >= 0.005;
             return (
-              <div key={c} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 px-3 py-1.5 text-xs">
+              <div key={c} className={`${ROW} py-1.5 text-xs`}>
                 <span className="font-medium" style={{ color: catColor(c) }}>{c}</span>
                 <span className={`text-right tabular-nums ${changed ? "text-gray-400 line-through" : "text-gray-600 dark:text-gray-300"}`}>
-                  {gbp(was)}
+                  {was ? gbp(was) : "—"}
                 </span>
-                <span className={`w-20 text-right tabular-nums ${changed ? "font-semibold text-gray-900 dark:text-gray-100" : "text-gray-600 dark:text-gray-300"}`}>
-                  {gbp(now)}
+                <span
+                  className={`text-right tabular-nums ${
+                    !now ? "text-gray-400" : changed ? "font-semibold text-gray-900 dark:text-gray-100" : "text-gray-600 dark:text-gray-300"
+                  }`}
+                >
+                  {now ? gbp(now) : "—"}
                 </span>
               </div>
             );
           })}
-          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 border-t border-gray-100 px-3 py-2 text-xs dark:border-gray-800">
-            <span className="font-semibold text-gray-700 dark:text-gray-200">
+          <div className={`${ROW} border-t border-gray-100 py-2 text-xs dark:border-gray-800`}>
+            <span className="flex items-center gap-2 font-semibold text-gray-700 dark:text-gray-200">
               Total
               {!same && (
-                <span className={`ml-2 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${delta < 0 ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200"}`}>
+                <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-200">
                   {delta > 0 ? "+" : "−"}{gbp(Math.abs(delta))}
                 </span>
               )}
             </span>
-            <span className="text-right font-semibold tabular-nums text-gray-500">{gbp(pushedTotal)}</span>
-            <span className="w-20 text-right font-semibold tabular-nums text-gray-900 dark:text-gray-100">{gbp(nextTotal)}</span>
+            <span className="text-right font-semibold tabular-nums text-gray-500 dark:text-gray-400">{gbp(pushedTotal)}</span>
+            <span className="text-right font-semibold tabular-nums text-gray-900 dark:text-gray-100">{gbp(nextTotal)}</span>
           </div>
         </div>
       )}
 
-      {same && action === "replace" && (
+      {same && (
         <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">
           Nothing has changed: the pushed figures already match.
         </p>
       )}
 
-      <div className="mt-3 flex items-center justify-end gap-2">
+      <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button
           onClick={onCancel}
           disabled={busy}
-          className="rounded-lg px-3 py-1.5 text-xs font-medium text-gray-500 hover:bg-white/70 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-800"
+          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 sm:w-auto"
         >
-          {same && action === "replace" ? "Close" : "Keep pushed figures"}
+          {same ? "Close" : "Keep pushed figures"}
         </button>
-        {!(same && action === "replace") && (
+        {!same && (
           <button
-            onClick={onConfirm}
+            onClick={() => onConfirm(next ?? {})}
             disabled={busy || loading || preview.isError}
-            className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+            className="w-full rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 sm:w-auto"
           >
-            {action === "replace" ? "Replace" : "Remove"}
+            {replacing ? "Replace" : "Remove"}
           </button>
         )}
       </div>

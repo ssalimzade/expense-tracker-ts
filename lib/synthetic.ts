@@ -103,46 +103,87 @@ export async function listSynthetic(sql: Sql): Promise<Row[]> {
   return out;
 }
 
-/** Refused because the month's pushed rows are protected; `detail` says why. */
+/** Refused because the month's pushed rows are protected; the message says why. */
 export class SyntheticLocked extends Error {}
 
+const LONDON_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/London",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Today's YYYY-MM-DD where the user lives. */
+export const londonToday = (now = new Date()): string => LONDON_DAY.format(now);
+
+/** Today's YYYY-MM where the user lives. */
+export const currentMonth = (now = new Date()): string => londonToday(now).slice(0, 7);
+
+const prevMonth = (month: string): string => {
+  const [y, m] = month.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+};
+
 /**
- * Why a month's pushed rows can't be replaced or removed, or null when they can.
- * Once pushed, a month's figures are what the budget was planned against: a
- * past month is locked for good, and the current or a future one is only
- * replaced when the caller explicitly asks to (after showing old vs new).
+ * The latest month whose pushed figures are locked on `today` (YYYY-MM-DD).
+ * A month can be changed until its 10th; from the 11th it's the live payday
+ * month and its figures are what the budget runs on. The same day rule as
+ * `livePaydayMonth` in src/lib/payday.ts (a test keeps the two in step).
  */
-export function lockReason(
-  marker: Record<string, string[]>,
-  month: string,
-  replace: boolean,
-  today = currentMonth(),
-): string | null {
-  if (!marker[month]?.length) return null;
-  if (month < today) return `${month} is a past month: its pushed figures are locked`;
-  if (!replace) return `${month} is already pushed: confirm replacing its figures`;
+export const lastLockedMonth = (today: string): string =>
+  Number(today.slice(8, 10)) <= 10 ? prevMonth(today.slice(0, 7)) : today.slice(0, 7);
+
+/** Why a pushed month can't be replaced or removed on `today`, or null when it can. */
+export function lockReason(pushed: boolean, month: string, today = londonToday()): string | null {
+  if (!pushed) return null;
+  if (month <= lastLockedMonth(today)) {
+    return `${month}'s pushed figures are locked: a month can only be changed until its 10th`;
+  }
   return null;
 }
 
+/** The ids a month was pushed as that still exist (a hand-deleted row doesn't count). */
+async function pushedIds(sql: Sql, marker: Record<string, string[]>, month: string): Promise<string[]> {
+  const ids = marker[month] ?? [];
+  if (!ids.length) return [];
+  return (await getMonzoByIds(sql, ids)).map((r) => String(r.id));
+}
+
+const sameTotals = (a: Record<string, number>, b: Record<string, number>): boolean => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < 0.005);
+};
+
 /**
  * Push a month's synthetic rows from its repayment totals as they stand now.
- * A month already pushed is refused (SyntheticLocked) unless `replace` is set
- * and the month isn't past — then its old rows are dropped and rebuilt.
+ *
+ * A month already pushed is protected (SyntheticLocked): it's only replaced
+ * with `replace` set, while it isn't locked (until its 10th), and when
+ * `expect` (the totals the user confirmed) still matches what would be
+ * pushed, so nothing is written that the user didn't see.
  */
 export async function syncMonth(
   sql: Sql,
   month: string,
-  opts: { replace?: boolean } = {},
+  opts: { replace?: boolean; expect?: Record<string, number> } = {},
 ): Promise<Row[]> {
   const marker = await loadMarker(sql);
-  const locked = lockReason(marker, month, opts.replace ?? false);
-  if (locked) throw new SyntheticLocked(locked);
+  const pushed = (await pushedIds(sql, marker, month)).length > 0;
+  const totals = await categoryTotals(sql, month);
+
+  if (pushed) {
+    const locked = lockReason(true, month);
+    if (locked) throw new SyntheticLocked(locked);
+    if (!opts.replace) throw new SyntheticLocked(`${month} is already pushed: confirm replacing its figures`);
+    if (!opts.expect || !sameTotals(opts.expect, totals)) {
+      throw new SyntheticLocked(`${month}'s repayments changed since you checked: review the figures again`);
+    }
+  }
   if (month in marker) {
     await deleteMonzoByIds(sql, marker[month]);
     delete marker[month];
   }
 
-  const totals = await categoryTotals(sql, month);
   const created = `${month}-01 00:00:00`;
   const pulledAt = new Date().toISOString().replace("T", " ").replace("Z", "");
   let seq = await getMaxManualSeq(sql);
@@ -169,38 +210,33 @@ export async function syncMonth(
   return listSynthetic(sql);
 }
 
-// The user's month, not the worker's. `toISOString()` is UTC, so through BST the
-// month rolls over an hour late and the 1st's push would be skipped until 01:00
-// local — for a month whose rows are dated the 1st, that is the whole window.
-const MONTH_FMT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/London",
-  year: "numeric",
-  month: "2-digit",
-});
-
-/** Today's YYYY-MM where the user lives, whatever order the locale prints in. */
-export function currentMonth(): string {
-  const parts = MONTH_FMT.formatToParts(new Date());
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}`;
-}
-
 export async function autoSyncCurrent(sql: Sql): Promise<void> {
   const month = currentMonth();
   const marker = await loadMarker(sql);
   // Keyed on rows actually pushed, not on the key existing, so a month left
   // empty by an earlier sync is retried rather than written off as done.
-  if (!marker[month]?.length) await syncMonth(sql, month);
+  if ((await pushedIds(sql, marker, month)).length) return;
+  try {
+    await syncMonth(sql, month);
+  } catch (e) {
+    // Another request pushed it in between: it's done, which is all we wanted.
+    if (!(e instanceof SyntheticLocked)) throw e;
+  }
 }
 
-/** Removing is replacing with nothing: allowed for the current or a future month only. */
-export async function deleteMonth(sql: Sql, month: string): Promise<void> {
+/**
+ * Removing is replacing with nothing: refused once the month is locked. Only a
+ * future month is worth removing — the current one would be pushed again by
+ * the next auto-sync — so the app offers it only there.
+ */
+export async function deleteMonth(sql: Sql, month: string): Promise<boolean> {
   const marker = await loadMarker(sql);
-  const locked = lockReason(marker, month, true);
+  const pushed = (await pushedIds(sql, marker, month)).length > 0;
+  const locked = lockReason(pushed, month);
   if (locked) throw new SyntheticLocked(locked);
-  if (month in marker) {
-    await deleteMonzoByIds(sql, marker[month]);
-    delete marker[month];
-    await saveMarker(sql, marker);
-  }
+  if (!(month in marker)) return false;
+  await deleteMonzoByIds(sql, marker[month]);
+  delete marker[month];
+  await saveMarker(sql, marker);
+  return true;
 }
