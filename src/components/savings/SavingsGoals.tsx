@@ -469,7 +469,7 @@ function PlannedMonths({
   const span = since === until ? to : since.slice(0, 4) === until.slice(0, 4) ? `${from.split(" ")[0]}–${to}` : `${from} – ${to}`;
   return (
     <div className="mb-5 rounded-2xl bg-gray-50 px-4 py-3 dark:bg-gray-800/50">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">With the savings planned in Months</p>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">Planned savings</p>
       <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
         <span className="text-2xl font-extrabold tabular-nums tracking-tight">
           {month ? formatMonthLabelMid(month) : `${gbp0(Math.round(goal.target) - Math.round(balance))} short`}
