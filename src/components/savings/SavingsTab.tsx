@@ -65,6 +65,7 @@ export default function SavingsTab() {
               goal && (
                 <HeroGoal
                   goal={goal}
+                  rows={allRows}
                   saved={goal.saved ?? balanceNow(allRows, thisMonth)}
                   current={thisMonth}
                   position={goals.indexOf(goal) + 1}

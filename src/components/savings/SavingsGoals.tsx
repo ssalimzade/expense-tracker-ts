@@ -456,13 +456,14 @@ function GoalCard({
 function PlannedMonths({
   goal,
   saved,
-  planned: { month, since, until, balance },
+  planned: { month, since, until, balance, then },
 }: {
   goal: SavingsGoal;
   saved: number;
   planned: NonNullable<ReturnType<typeof plannedOutlook>>;
 }) {
   const early = month && goal.deadline ? monthsBetween(month, goal.deadline) : null;
+  const thenEarly = then && goal.deadline ? monthsBetween(then.month, goal.deadline) : null;
   // From the rounded ends, so the sum adds up as shown.
   const added = Math.round(balance) - Math.round(saved);
   const [from, to] = [formatMonthLabelMid(since), formatMonthLabelMid(until)];
@@ -485,6 +486,13 @@ function PlannedMonths({
         <span className="font-semibold text-gray-700 dark:text-gray-200">{gbp0(balance)}</span>
         {goal.saved != null && <>, if it all goes to this goal</>}
       </p>
+      {then && goal.monthly && (
+        <p className="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+          Then {gbp0(goal.monthly)} a month from {formatMonthLabelMid(then.from)} gets you there in{" "}
+          <span className="font-semibold text-gray-700 dark:text-gray-200">{formatMonthLabelMid(then.month)}</span>
+          {thenEarly !== null && <> <span className={`whitespace-nowrap font-semibold ${deadlineTone(thenEarly)}`}>{deadlineNote(thenEarly)}</span></>}
+        </p>
+      )}
     </div>
   );
 }
@@ -513,33 +521,51 @@ const FlagIcon = ({ className }: { className?: string }) => (
   </svg>
 );
 
-/** The two lines the hero strip ends on: when it'll be reached, and on what. */
-function heroOutlook(goal: SavingsGoal, saved: number, current: string): { headline: string; sub: string; late?: boolean } {
+/**
+ * What the hero strip ends on: when it'll be reached, how that compares with the
+ * deadline (`note`), and on what (`sub`). The savings planned month by month
+ * come first, carried on at the goal's fixed amount if they run out; if that
+ * doesn't get there, or none are planned, it's the fixed amount alone.
+ */
+function heroOutlook(goal: SavingsGoal, rows: SavingsRow[], saved: number, current: string): { headline: string; note?: string; sub: string; late?: boolean } {
   const { remaining, first, monthsLeft, deadlineState, needed, plan, months } = goalOutlook(goal, saved, current);
   const from = first > addMonths(current, 1) ? ` from ${formatMonthLabelMid(first)}` : "";
   if (remaining <= 0) {
     return { headline: "Reached", sub: saved > goal.target ? `${gbp0(saved - goal.target)} past the target` : "right on the target" };
   }
+  const lands = (month: string, sub: string) => {
+    const early = goal.deadline ? monthsBetween(month, goal.deadline) : null;
+    const note = early === null ? undefined : early >= 0 ? "on time" : `${spanLabel(-early)} late`;
+    return { headline: formatMonthLabelMid(month), note, sub, late: early !== null && early < 0 };
+  };
+  const planned = plannedOutlook(goal, rows, saved, current);
+  // A goal with its own amount can't be sure of every pound that's planned.
+  const own = goal.saved != null;
+  if (planned?.month) return lands(planned.month, own ? "if all planned savings go to it" : "on your planned savings");
+  if (planned?.then && plan !== null) return lands(planned.then.month, `${own ? "all " : ""}planned savings, then ${gbp0(plan)} a month`);
   if (plan !== null && months !== null) {
     if (months > MAX_MONTHS) return { headline: "100+ years", sub: `at ${gbp0(plan)} a month${from}`, late: monthsLeft !== null };
-    const early = monthsLeft !== null ? monthsLeft - months : null;
-    const vs = early === null ? "" : early >= 0 ? " · on time" : ` · ${spanLabel(-early)} late`;
-    return { headline: formatMonthLabelMid(reachMonth(first, months)), sub: `at ${gbp0(plan)} a month${from}${vs}`, late: early !== null && early < 0 };
+    return lands(reachMonth(first, months), `at ${gbp0(plan)} a month${from}`);
   }
   if (needed !== null && goal.deadline) return { headline: `${gbp0(needed)} a month`, sub: `${from.trim() ? `${from.trim()} ` : ""}to make ${formatMonthLabelMid(goal.deadline)}` };
   if (deadlineState && deadlineState !== "ok") {
     const headline = deadlineState === "now" ? "Due this month" : deadlineState === "beforeStart" ? "Deadline before start" : "Deadline passed";
     return { headline, sub: "edit the goal to move it", late: true };
   }
+  if (planned) {
+    const short = Math.round(goal.target) - Math.round(planned.balance);
+    return { headline: `${gbp0(short)} short`, sub: `by ${formatMonthLabelMid(planned.until)} on your planned savings` };
+  }
   return { headline: "No plan yet", sub: "pick a monthly amount" };
 }
 
 /**
- * The goal on the Savings hero: how far along it is and when it lands at the
- * saved plan. The whole strip opens the planner.
+ * The goal on the Savings hero: how far along it is and when it lands on the
+ * planned savings. The whole strip opens the planner.
  */
 export function HeroGoal({
   goal,
+  rows,
   saved,
   current,
   position,
@@ -547,6 +573,7 @@ export function HeroGoal({
   onOpen,
 }: {
   goal: SavingsGoal;
+  rows: SavingsRow[];
   saved: number;
   current: string;
   /** Where this goal sits among `count`, for the "2 of 3" note. */
@@ -555,20 +582,21 @@ export function HeroGoal({
   onOpen: () => void;
 }) {
   const { pct } = goalOutlook(goal, saved, current);
-  const { headline, sub, late } = heroOutlook(goal, saved, current);
+  const { headline, note, sub, late } = heroOutlook(goal, rows, saved, current);
   const label = `Goal${count > 1 ? ` · ${position} of ${count}` : ""}`;
   const amounts = (
     <span className="tabular-nums">
       {gbp0(saved)} of {gbp0(goal.target)}
     </span>
   );
-  const subLine = <span className={late ? "font-semibold text-rose-100" : ""}>{sub}</span>;
+  const warn = "font-semibold text-rose-200";
+  const subLine = <span className={late && !note ? warn : ""}>{sub}</span>;
 
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`${goal.name}: ${Math.floor(pct)}% there, ${headline} ${sub}. Open the goal planner.`}
+      aria-label={`${goal.name}: ${Math.floor(pct)}% there, ${headline}${note ? `, ${note},` : ""} ${sub}. Open the goal planner.`}
       className="group w-full rounded-2xl bg-white/10 px-4 py-3 text-left ring-1 ring-white/10 transition hover:bg-white/[0.15] sm:px-5"
     >
       <div className="flex items-center gap-3 lg:gap-6">
@@ -590,7 +618,10 @@ export function HeroGoal({
           </div>
         </div>
         <div className="hidden w-72 shrink-0 text-right lg:block">
-          <p className="text-lg font-extrabold tabular-nums">{headline}</p>
+          <p className="text-lg font-extrabold tabular-nums">
+            {note && <span className={`mr-2 text-xs ${late ? warn : "font-semibold text-white/80"}`}>{note}</span>}
+            {headline}
+          </p>
           <p className="truncate text-xs text-white/70">{subLine}</p>
         </div>
         <svg viewBox="0 0 16 16" fill="currentColor" className="hidden h-4 w-4 shrink-0 text-white/60 transition group-hover:translate-x-0.5 group-hover:text-white sm:block">
@@ -605,8 +636,10 @@ export function HeroGoal({
         <div className="mt-1.5 flex flex-col gap-0.5 text-[11px] text-white/70">
           <span className="whitespace-nowrap">{amounts}</span>
           <span className="min-w-0">
-            <span className="font-semibold text-white">{headline}</span> {subLine}
+            <span className="font-semibold text-white">{headline}</span>
+            {note ? <> · <span className={late ? warn : ""}>{note}</span></> : <> {subLine}</>}
           </span>
+          {note && <span className="min-w-0">{subLine}</span>}
         </div>
       </div>
     </button>

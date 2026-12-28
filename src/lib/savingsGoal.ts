@@ -116,6 +116,10 @@ export const spanLabel = (months: number) => {
  * Null when nothing is planned. `month` is null when the plan runs out first;
  * `balance` and `until` then describe its last planned month. `since` is the
  * first month counted. Compared in whole pounds, as shown.
+ *
+ * `then` is when a plan that runs out gets there by carrying on at the goal's
+ * fixed monthly amount, and the month that starts `from`; null when it has
+ * none, or it'd take over 100 years.
  */
 export function plannedOutlook(goal: SavingsGoal, rows: SavingsRow[], saved: number, current: string) {
   const own = goal.saved != null;
@@ -134,7 +138,13 @@ export function plannedOutlook(goal: SavingsGoal, rows: SavingsRow[], saved: num
   for (const r of ahead) {
     balance = own ? balance + r.savings : r.ending;
     until = r.month;
-    if (Math.round(balance) >= target) return { month: r.month, since, until, balance };
+    if (Math.round(balance) >= target) return { month: r.month, since, until, balance, then: null };
   }
-  return { month: null, since, until, balance };
+
+  const after = addMonths(until, 1);
+  const start = firstSavingMonth(goal, current);
+  const resume = start > after ? start : after;
+  const months = monthsToGoal(target - Math.round(balance), goal.monthly ?? 0);
+  const then = months <= MAX_MONTHS ? { from: resume, month: reachMonth(resume, months) } : null;
+  return { month: null, since, until, balance, then };
 }
