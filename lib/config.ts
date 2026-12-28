@@ -126,6 +126,8 @@ export function cleanSavingsGoal(b: Dict): Dict | string {
   if (saved === undefined) return "saved must be an amount in pounds";
   const monthly = optionalAmount(b.monthly);
   if (monthly === undefined) return "monthly must be an amount in pounds";
+  const basis = b.basis ?? null;
+  if (basis !== null && basis !== "fixed" && basis !== "planned") return "basis must be fixed or planned";
   const created = typeof b.created_at === "string" && !Number.isNaN(Date.parse(b.created_at));
   return {
     id,
@@ -135,6 +137,7 @@ export function cleanSavingsGoal(b: Dict): Dict | string {
     deadline,
     saved,
     monthly: monthly || null,
+    basis,
     created_at: created ? b.created_at : nowIso(),
   };
 }
