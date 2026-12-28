@@ -67,6 +67,8 @@ import {
   syncMonth,
   deleteMonth,
   autoSyncCurrent,
+  categoryTotals,
+  SyntheticLocked,
 } from "../lib/synthetic";
 
 // Worker bindings: the Neon URL plus the static-assets fetcher (the built SPA).
@@ -228,12 +230,29 @@ app.post("/repayments", async (c) => {
 
 // Synthetic (manual) Monzo rows generated from the repayment amounts.
 app.get("/repayments/synthetic", async (c) => c.json(await listSynthetic(sqlOf(c))));
+// What a sync would push now, without writing — for the replace confirmation.
+app.get("/repayments/synthetic/preview/:month", async (c) => {
+  const month = c.req.param("month");
+  if (!MONTH_RE.test(month)) return c.json({ detail: "month must be YYYY-MM" }, 400);
+  return c.json({ month, totals: await categoryTotals(sqlOf(c), month) });
+});
 app.post("/repayments/synthetic/sync", async (c) => {
   const b = await c.req.json();
-  return c.json(await syncMonth(sqlOf(c), b.month));
+  if (!MONTH_RE.test(String(b?.month ?? ""))) return c.json({ detail: "month must be YYYY-MM" }, 400);
+  try {
+    return c.json(await syncMonth(sqlOf(c), b.month, { replace: b.replace === true }));
+  } catch (e) {
+    if (e instanceof SyntheticLocked) return c.json({ detail: e.message }, 409);
+    throw e;
+  }
 });
 app.delete("/repayments/synthetic/:month", async (c) => {
-  await deleteMonth(sqlOf(c), c.req.param("month"));
+  try {
+    await deleteMonth(sqlOf(c), c.req.param("month"));
+  } catch (e) {
+    if (e instanceof SyntheticLocked) return c.json({ detail: e.message }, 409);
+    throw e;
+  }
   return c.json({ month: c.req.param("month"), deleted: true });
 });
 

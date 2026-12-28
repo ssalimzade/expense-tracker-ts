@@ -103,13 +103,40 @@ export async function listSynthetic(sql: Sql): Promise<Row[]> {
   return out;
 }
 
+/** Refused because the month's pushed rows are protected; `detail` says why. */
+export class SyntheticLocked extends Error {}
+
 /**
- * Rebuild a month's synthetic rows from its repayment totals as they stand now.
- * Always recomputes — any rows from an earlier sync are dropped first — so a
- * month whose repayments have changed since picks up the new figures.
+ * Why a month's pushed rows can't be replaced or removed, or null when they can.
+ * Once pushed, a month's figures are what the budget was planned against: a
+ * past month is locked for good, and the current or a future one is only
+ * replaced when the caller explicitly asks to (after showing old vs new).
  */
-export async function syncMonth(sql: Sql, month: string): Promise<Row[]> {
+export function lockReason(
+  marker: Record<string, string[]>,
+  month: string,
+  replace: boolean,
+  today = currentMonth(),
+): string | null {
+  if (!marker[month]?.length) return null;
+  if (month < today) return `${month} is a past month: its pushed figures are locked`;
+  if (!replace) return `${month} is already pushed: confirm replacing its figures`;
+  return null;
+}
+
+/**
+ * Push a month's synthetic rows from its repayment totals as they stand now.
+ * A month already pushed is refused (SyntheticLocked) unless `replace` is set
+ * and the month isn't past — then its old rows are dropped and rebuilt.
+ */
+export async function syncMonth(
+  sql: Sql,
+  month: string,
+  opts: { replace?: boolean } = {},
+): Promise<Row[]> {
   const marker = await loadMarker(sql);
+  const locked = lockReason(marker, month, opts.replace ?? false);
+  if (locked) throw new SyntheticLocked(locked);
   if (month in marker) {
     await deleteMonzoByIds(sql, marker[month]);
     delete marker[month];
@@ -152,7 +179,7 @@ const MONTH_FMT = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** Today's YYYY-MM where the user lives, whatever order the locale prints in. */
-function currentMonth(): string {
+export function currentMonth(): string {
   const parts = MONTH_FMT.formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}`;
@@ -166,8 +193,11 @@ export async function autoSyncCurrent(sql: Sql): Promise<void> {
   if (!marker[month]?.length) await syncMonth(sql, month);
 }
 
+/** Removing is replacing with nothing: allowed for the current or a future month only. */
 export async function deleteMonth(sql: Sql, month: string): Promise<void> {
   const marker = await loadMarker(sql);
+  const locked = lockReason(marker, month, true);
+  if (locked) throw new SyntheticLocked(locked);
   if (month in marker) {
     await deleteMonzoByIds(sql, marker[month]);
     delete marker[month];

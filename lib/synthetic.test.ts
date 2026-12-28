@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryTotals } from "./synthetic";
+import { categoryTotals, lockReason } from "./synthetic";
 import { makeTransactionId } from "./hash";
 import { fakeSql, type TxFixture } from "./testSql";
 
@@ -194,5 +194,25 @@ describe("which categories are eligible", () => {
   it("never counts Savings, budgeted or not", async () => {
     expect(await withCategory("Savings")).toEqual({});
     expect(await withCategory("Savings", { "2026-03": { Savings: 500 } })).toEqual({});
+  });
+});
+
+describe("protecting a pushed month", () => {
+  const pushed = { "2026-11": ["tx_created_000061"], "2026-12": ["tx_created_000072"] };
+  const today = "2026-12";
+
+  it("lets a month that was never pushed sync freely", () => {
+    expect(lockReason(pushed, "2027-01", false, today)).toBeNull();
+    expect(lockReason({ "2027-01": [] }, "2027-01", false, today)).toBeNull();
+  });
+
+  it("refuses to overwrite the current month unless replacing is confirmed", () => {
+    expect(lockReason(pushed, "2026-12", false, today)).toMatch(/already pushed/);
+    expect(lockReason(pushed, "2026-12", true, today)).toBeNull();
+  });
+
+  it("never touches a past month, confirmed or not", () => {
+    expect(lockReason(pushed, "2026-11", false, today)).toMatch(/locked/);
+    expect(lockReason(pushed, "2026-11", true, today)).toMatch(/locked/);
   });
 });

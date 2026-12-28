@@ -6,6 +6,7 @@ import {
   restoreRepayment,
   fetchSyntheticRepayments,
   syncSyntheticRepayments,
+  previewSyntheticRepayments,
   deleteSyntheticRepayments,
   fetchRepaymentCategories,
   addRepaymentCategory,
@@ -70,10 +71,22 @@ export function useSyntheticRepayments() {
   });
 }
 
+/** What syncing `month` would push now — fetched only while a confirm is open. */
+export function useSyntheticPreview(month: string | null) {
+  return useQuery({
+    queryKey: ["repayments", "synthetic", "preview", month],
+    queryFn: () => previewSyntheticRepayments(month as string),
+    enabled: month !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
 export function useSyncSyntheticRepayments() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (month: string) => syncSyntheticRepayments(month),
+    mutationFn: ({ month, replace = false }: { month: string; replace?: boolean }) =>
+      syncSyntheticRepayments(month, replace),
     meta: { success: "Synced to Monzo", error: "Couldn't sync repayments" },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repayments", "synthetic"] }),
   });
