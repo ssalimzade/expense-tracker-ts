@@ -213,6 +213,14 @@ describe("savings goals", () => {
     expect(cleanSavingsGoal({ ...goal, id: "g1", start: "2028-01", deadline: "2027-12" })).toMatch(/before the start/);
   });
 
+  it("keeps what the goal is timed on, and an edit that leaves it out doesn't reset it", async () => {
+    expect(cleanSavingsGoal({ ...goal, id: "g1" })).toMatchObject({ basis: null });
+    expect(cleanSavingsGoal({ ...goal, id: "g1", basis: "both" })).toMatch(/basis/);
+    const sql = fakeSql({ config: { savings_goals: [{ ...goal, id: "g1", basis: "fixed", created_at: at("01") }] } });
+    expect(await upsertSavingsGoal(sql, { id: "g1", monthly: 800 })).toMatchObject([{ basis: "fixed", monthly: 800 }]);
+    expect(await upsertSavingsGoal(sql, { id: "g1", basis: "planned" })).toMatchObject([{ basis: "planned", monthly: 800 }]);
+  });
+
   it("keeps a start month, and none means saving starts next month", () => {
     expect(cleanSavingsGoal({ ...goal, id: "g1", start: "2027-01" })).toMatchObject({ start: "2027-01" });
     expect(cleanSavingsGoal({ ...goal, id: "g1" })).toMatchObject({ start: null });

@@ -22,5 +22,10 @@ export interface SavingsGoal {
   saved: number | null;
   /** The monthly amount settled on in the planner; null until one is picked. */
   monthly: number | null;
+  /**
+   * What the goal is timed on: the monthly amount alone ("fixed"), or the savings
+   * planned in Months first and the amount after them ("planned", the default).
+   */
+  basis?: "fixed" | "planned" | null;
   created_at?: string;
 }

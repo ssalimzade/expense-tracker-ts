@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteSavingsGoal, fetchSavings, fetchSavingsGoals, saveSavingsGoal, saveSavingsRow } from "../api/savings";
 import type { SavingsGoal, SavingsRow } from "../types/savings";
 import { toast } from "../lib/toast";
@@ -19,16 +19,31 @@ export function useSaveSavingsRow() {
   });
 }
 
+const SAVE_GOAL = ["save-savings-goal"];
+
+/**
+ * The goals, with a change of what one is timed on showing while it's still
+ * being saved. It's laid over the saved goals rather than written into them, so
+ * a save that fails simply drops away and the planner and hero always agree.
+ */
 export function useSavingsGoals() {
-  return useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ["savings-goals"],
     queryFn: fetchSavingsGoals,
   });
+  const saving = useMutationState({
+    filters: { mutationKey: SAVE_GOAL, status: "pending" },
+    select: (m) => m.state.variables as Partial<SavingsGoal>,
+  });
+  // The last one sent wins.
+  const basis = new Map(saving.filter((g) => g.id && g.basis).map((g) => [g.id, g.basis]));
+  return { data: basis.size ? data?.map((g) => (basis.has(g.id) ? { ...g, basis: basis.get(g.id) } : g)) : data, isLoading, error };
 }
 
 export function useSaveSavingsGoal() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: SAVE_GOAL,
     mutationFn: (goal: Partial<SavingsGoal>) => saveSavingsGoal(goal),
     // One at a time, in order — the server rewrites the whole list on each save.
     scope: { id: "savings-goals" },

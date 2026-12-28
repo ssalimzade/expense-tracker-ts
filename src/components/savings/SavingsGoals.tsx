@@ -2,16 +2,24 @@ import { useState } from "react";
 import type { SavingsGoal, SavingsRow } from "../../types/savings";
 import { useDeleteSavingsGoal, useSaveSavingsGoal, useSavingsGoals } from "../../hooks/useSavings";
 import { formatMonthLabelMid, gbp0, toMonthKey } from "../../lib/format";
-import { MAX_MONTHS, addMonths, averageSaved, balanceNow, goalOutlook, monthlyFor, monthsBetween, monthsToGoal, plannedOutlook, reachMonth, spanLabel } from "../../lib/savingsGoal";
+import { MAX_MONTHS, addMonths, averageSaved, balanceNow, goalOutlook, goalTiming, monthsBetween, spanLabel, type GoalBasis, type GoalTiming } from "../../lib/savingsGoal";
 import { QueryState } from "../common";
 import { HeroProgress } from "../Hero";
 import MoneyInput from "../MoneyInput";
+import PhoneSectionTabs from "../PhoneSections";
 import GoalDialog from "./GoalDialog";
 
 const GOAL_STORAGE_KEY = "savings-goal";
 const STEP = 10;
 /** Where the hero's goal strip scrolls to. */
 export const GOALS_ANCHOR = "savings-goals";
+
+/** What a goal is timed on: a fixed amount alone, or around the savings planned in Months. */
+const BASES = [
+  { value: "fixed", label: "Fixed" },
+  { value: "planned", label: "Fixed + planned" },
+] as const;
+const basisOf = (goal: SavingsGoal): GoalBasis => goal.basis ?? "planned";
 
 const roundUpTo = (n: number, step: number) => Math.max(step, Math.ceil(n / step) * step);
 /** Rounds up to a figure that reads well at the end of the slider: £4,000, £12,000, £25,000. */
@@ -140,11 +148,11 @@ export default function SavingsGoals({
             saved={savedFor(selected)}
             average={average}
             current={current}
-            savingPlan={saveGoal.isPending}
+            savingPlan={saveGoal.isPending && saveGoal.variables?.monthly !== undefined}
             onEdit={() => setEditor({ goal: selected })}
             onDelete={() => onDelete(selected)}
             // Only the plan, so it can't undo an edit saved a moment before.
-            onSavePlan={(monthly) => saveGoal.mutate({ id: selected.id, monthly })}
+            onSavePlan={(plan) => saveGoal.mutate({ id: selected.id, ...plan })}
           />
         ) : (
           <div className={`${surface} flex flex-col items-center px-6 py-10 text-center`}>
@@ -188,28 +196,40 @@ function GoalCard({
   savingPlan: boolean;
   onEdit: () => void;
   onDelete: () => void;
-  onSavePlan: (monthly: number) => void;
+  onSavePlan: (plan: Pick<Partial<SavingsGoal>, "monthly" | "basis">) => void;
 }) {
-  const { remaining, pct, first, monthsLeft, deadlineState, needed, plan } = goalOutlook(goal, saved, current);
+  const { remaining, pct, first, deadlineState, plan } = goalOutlook(goal, saved, current);
+  const basis = basisOf(goal);
+  const timing = goalTiming(goal, rows, saved, current, basis);
+  const { planned, since, from, gaps } = timing;
+  // The switch is only worth showing with something planned to switch to.
+  const canPlan = planned !== null || goalTiming(goal, rows, saved, current, "planned").planned !== null;
+  const covered = timing.coveredIn !== null;
+  const needed = deadlineState === "ok" ? timing.neededBy(goal.deadline!) : null;
+  // What the planned savings leave for the fixed amount, once they're all in.
+  const toCover = planned ? timing.leftAt(planned.until) : remaining;
   // Saving starts after next month, so say when.
-  const later = first > addMonths(current, 1);
+  const later = since > addMonths(current, 1);
   const usual = average && average >= 1 ? Math.round(average) : null;
 
-  // Start from the saved plan, else what the deadline needs, else the usual pace.
-  const [monthly, setMonthly] = useState(() => plan ?? needed ?? usual ?? 500);
+  // Until an amount is picked: the saved plan, else what the deadline needs, else the usual pace.
+  const suggested = plan ?? needed ?? usual ?? 500;
+  const [picked, setMonthly] = useState<number | null>(null);
+  const monthly = picked ?? suggested;
   // A typed number of months stays on screen as typed — whole pounds can't
   // always land on it exactly — until the amount is changed some other way.
   const [pinnedMonths, setPinnedMonths] = useState<number | null>(null);
   // Only typing or a preset raises the slider's top, never dragging, so the
   // scale can't shift under a finger.
-  const [ceiling, setCeiling] = useState(() => roundUpTo(monthly, STEP));
+  const [ceiling, setCeiling] = useState(0);
 
   // The slider reaches the pace that clears the goal in about three months —
   // at least twice every suggestion, at most five times (a bigger amount can
   // still be typed) — and never past clearing it all next month.
   const reference = Math.max(usual ?? 0, needed ?? 0, plan ?? 0);
-  const fast = Math.min(Math.max(remaining / 3, 1_000, reference * 2), Math.max(5_000, reference * 5));
-  const sliderMax = Math.max(Math.min(niceCeil(fast), roundUpTo(remaining, STEP)), ceiling);
+  const scale = gaps ? remaining : toCover;
+  const fast = Math.min(Math.max(scale / 3, 1_000, reference * 2), Math.max(5_000, reference * 5));
+  const sliderMax = Math.max(Math.min(niceCeil(fast), roundUpTo(scale, STEP)), roundUpTo(suggested, STEP), ceiling);
 
   const choose = (n: number) => {
     setMonthly(n);
@@ -217,17 +237,24 @@ function GoalCard({
     if (n > sliderMax) setCeiling(roundUpTo(n, STEP));
   };
 
+  const chooseBasis = (next: GoalBasis) => {
+    if (next === basis) return;
+    setPinnedMonths(null);
+    // The slider may now be shorter; keep it long enough for the amount on it.
+    setCeiling((c) => Math.max(c, roundUpTo(monthly, STEP)));
+    onSavePlan({ basis: next });
+  };
+
   // A pin only holds while it still matches the amount — the goal or balance
   // may have moved since it was typed.
-  const months =
-    pinnedMonths !== null && monthlyFor(remaining, pinnedMonths) === monthly
-      ? pinnedMonths
-      : monthsToGoal(remaining, Math.max(1, monthly));
-  const far = months > MAX_MONTHS;
-  const reach = reachMonth(first, far ? 0 : months);
-  const early = monthsLeft !== null && !far ? monthsLeft - months : null;
+  const pin = pinnedMonths !== null && timing.monthlyOver(pinnedMonths).monthly === monthly ? pinnedMonths : null;
+  const { month: reach, months } = pin !== null ? { month: addMonths(since, pin - 1), months: pin } : timing.reachOn(Math.max(1, monthly));
+  const far = reach === null;
+  const early = goal.deadline && reach ? monthsBetween(reach, goal.deadline) : null;
 
-  const planned = plannedOutlook(goal, rows, saved, current);
+  // The plan clears what's left in a month, so there's nothing for a slider to
+  // show. Judged on the saved plan, not the amount, so it can't vanish mid-drag.
+  const lastBit = planned !== null && !gaps && plan !== null && plan >= toCover;
 
   const presets = [
     usual !== null ? { label: "Your average", value: usual, title: "Average monthly savings over the last 12 months" } : null,
@@ -246,9 +273,9 @@ function GoalCard({
           <div className="min-w-0">
             <p className={sectionLabel}>
               {later && goal.deadline
-                ? `${formatMonthLabelMid(first)} – ${formatMonthLabelMid(goal.deadline)}`
+                ? `${formatMonthLabelMid(since)} – ${formatMonthLabelMid(goal.deadline)}`
                 : later
-                  ? `From ${formatMonthLabelMid(first)}`
+                  ? `From ${formatMonthLabelMid(since)}`
                   : goal.deadline
                     ? `By ${formatMonthLabelMid(goal.deadline)}`
                     : "No deadline"}
@@ -297,7 +324,14 @@ function GoalCard({
           </div>
         ) : (
           <>
-            {deadlineState && goal.deadline && monthsLeft !== null && (
+            {canPlan && (
+              <div className="mb-4">
+                <PhoneSectionTabs sections={BASES} value={basis} onChange={chooseBasis} allWidths />
+              </div>
+            )}
+
+            {/* With planned savings, their card says what the deadline still asks for. */}
+            {deadlineState && goal.deadline && !(planned && deadlineState === "ok") && (
               <div
                 className={`mb-5 rounded-2xl px-4 py-3 text-sm ${
                   deadlineState === "ok"
@@ -311,8 +345,8 @@ function GoalCard({
                   <p>
                     To reach it by <span className="font-semibold">{formatMonthLabelMid(goal.deadline)}</span>, save{" "}
                     <span className="font-extrabold tabular-nums text-[#5d7a45] dark:text-[#a9c48f]">{gbp0(needed)}</span> a month for{" "}
-                    {spanLabel(monthsLeft)}
-                    {later && <> from {formatMonthLabelMid(first)}</>}.
+                    <span className="whitespace-nowrap">{spanLabel(timing.fixedBy(goal.deadline))}</span>
+                    {later && <> from {formatMonthLabelMid(since)}</>}.
                   </p>
                 ) : deadlineState === "now" ? (
                   <p>Your deadline is this month — anything new you save counts from next month. Edit the goal to move it.</p>
@@ -327,83 +361,101 @@ function GoalCard({
               </div>
             )}
 
-            {planned && <PlannedMonths goal={goal} saved={saved} planned={planned} />}
+            {planned && <PlannedMonths goal={goal} saved={saved} current={current} timing={timing} />}
 
-            <div className="flex items-center justify-between gap-3">
-              <p className={sectionLabel}>Save each month</p>
-              <MoneyInput
-                value={monthly}
-                ariaLabel="Monthly saving"
-                // A blank or £0 entry isn't a plan — keep what was there.
-                onCommit={(n) => n >= 1 && choose(Math.round(n))}
-                className="!w-32 !px-1 !text-right !text-2xl font-extrabold text-[#5d7a45] dark:text-[#a9c48f]"
-              />
-            </div>
-            <input
-              type="range"
-              aria-label="Monthly saving"
-              aria-valuetext={`${gbp0(monthly)} a month`}
-              min={STEP}
-              max={sliderMax}
-              step={STEP}
-              value={monthly}
-              onChange={(e) => {
-                setMonthly(Number(e.target.value));
-                setPinnedMonths(null);
-              }}
-              style={{ "--fill": `${((Math.min(monthly, sliderMax) - STEP) / Math.max(1, sliderMax - STEP)) * 100}%` } as React.CSSProperties}
-              className="goal-range mt-2 w-full cursor-pointer"
-            />
-            <div className="flex justify-between text-[11px] tabular-nums text-gray-400">
-              <span>{gbp0(STEP)}</span>
-              <span>{gbp0(sliderMax)}</span>
-            </div>
+            {!covered && (
+              <>
+                <div className="flex items-center justify-between gap-3 sm:justify-start">
+                  <p className={sectionLabel}>{!planned ? "Save each month" : gaps ? "In other months" : `Monthly from ${formatMonthLabelMid(from)}`}</p>
+                  <MoneyInput
+                    value={monthly}
+                    ariaLabel="Monthly saving"
+                    // A blank or £0 entry isn't a plan — keep what was there.
+                    onCommit={(n) => n >= 1 && choose(Math.round(n))}
+                    className="!w-32 !px-1 !text-right !text-2xl sm:!text-left font-extrabold text-[#5d7a45] dark:text-[#a9c48f]"
+                  />
+                </div>
+                {lastBit ? (
+                  <p className="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                    {far ? "Over 100 years" : timing.fixedBy(reach) === 1 ? "One month" : spanLabel(timing.fixedBy(reach))} of it covers the last {gbp0(toCover)}.
+                  </p>
+                ) : (
+                  <>
+                    <input
+                      type="range"
+                      aria-label="Monthly saving"
+                      aria-valuetext={`${gbp0(monthly)} a month`}
+                      min={STEP}
+                      max={sliderMax}
+                      step={STEP}
+                      value={monthly}
+                      onChange={(e) => {
+                        setMonthly(Number(e.target.value));
+                        setPinnedMonths(null);
+                      }}
+                      style={{ "--fill": `${((Math.min(monthly, sliderMax) - STEP) / Math.max(1, sliderMax - STEP)) * 100}%` } as React.CSSProperties}
+                      className="goal-range mt-2 w-full cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[11px] tabular-nums text-gray-400">
+                      <span>{gbp0(STEP)}</span>
+                      <span>{gbp0(sliderMax)}</span>
+                    </div>
+                  </>
+                )}
 
-            {presets.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {presets.map((p) => {
-                  const on = rounded === p.value;
-                  return (
-                    <button
-                      key={p.label}
-                      type="button"
-                      title={p.title}
-                      aria-pressed={on}
-                      onClick={() => choose(p.value)}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums transition ${
-                        on
-                          ? "bg-[#5d7a45] text-white"
-                          : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-                      }`}
-                    >
-                      {p.label} · {gbp0(p.value)}
-                    </button>
-                  );
-                })}
-              </div>
+                {!lastBit && presets.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {presets.map((p) => {
+                      const on = rounded === p.value;
+                      return (
+                        <button
+                          key={p.label}
+                          type="button"
+                          title={p.title}
+                          aria-pressed={on}
+                          onClick={() => choose(p.value)}
+                          className={`rounded-full px-3 py-2 text-xs font-semibold tabular-nums transition sm:py-1 ${
+                            on
+                              ? "bg-[#5d7a45] text-white"
+                              : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                          }`}
+                        >
+                          {p.label} · {gbp0(p.value)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+              </>
             )}
 
-            <div className="mt-5 grid grid-cols-2 gap-2">
+            <div className={`${covered ? "" : "mt-5 "}grid grid-cols-2 gap-2`}>
               <div className="rounded-2xl bg-gray-50 px-4 py-3 dark:bg-gray-800/50">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">Time to goal</p>
                 <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <MoneyInput
-                    value={months}
-                    pound={false}
-                    ariaLabel="Months to reach the goal"
-                    onCommit={(n) => {
-                      // A blank or 0 isn't a timeframe — keep what was there.
-                      if (n < 1) return;
-                      const m = Math.min(MAX_MONTHS, Math.round(n));
-                      choose(monthlyFor(remaining, m));
-                      setPinnedMonths(m);
-                    }}
-                    className={`${months < 10 ? "!w-9" : months < 100 ? "!w-12" : months < 1_000 ? "!w-16" : "!w-24"} !rounded-lg !bg-gray-200/70 !px-1 !py-0 !text-2xl font-extrabold focus:!w-20 focus:!border-[#8fae73] dark:!bg-gray-700/60`}
-                  />
+                  {covered ? (
+                    <span className="text-2xl font-extrabold tabular-nums">{months}</span>
+                  ) : (
+                    <MoneyInput
+                      value={months}
+                      pound={false}
+                      ariaLabel="Months to reach the goal"
+                      onCommit={(n) => {
+                        // A blank or 0 isn't a timeframe — keep what was there.
+                        if (n < 1) return;
+                        // Planned months are set; only the fixed ones can change.
+                        const over = timing.monthlyOver(Math.min(MAX_MONTHS, Math.round(n)));
+                        choose(over.monthly);
+                        setPinnedMonths(over.months);
+                      }}
+                      className={`${months < 10 ? "!w-9" : months < 100 ? "!w-12" : months < 1_000 ? "!w-16" : "!w-24"} !rounded-lg !bg-gray-200/70 !px-1 !py-0 !text-2xl font-extrabold focus:!w-20 focus:!border-[#8fae73] dark:!bg-gray-700/60`}
+                    />
+                  )}
                   <span className="text-sm font-semibold text-gray-500 dark:text-gray-400">month{months === 1 ? "" : "s"}</span>
                 </div>
                 <p className="mt-0.5 truncate text-[11px] text-gray-400">
-                  {far ? "over 100 years" : later ? `saving from ${formatMonthLabelMid(first)}` : months >= 12 ? spanLabel(months) : (
+                  {far ? "over 100 years" : planned || later ? `saving from ${formatMonthLabelMid(since)}` : months >= 12 ? spanLabel(months) : (
                     <>
                       <span className="md:hidden">tap to change</span>
                       <span className="hidden md:inline">click to change</span>
@@ -428,23 +480,26 @@ function GoalCard({
               </div>
             </div>
 
-            <div className="mt-4 flex min-h-[2.5rem] flex-wrap items-center justify-between gap-2">
-              {planChanged ? (
-                <>
-                  <p className="text-xs text-gray-400">{plan === null ? "Like this pace? Keep it with the goal." : `Your plan is ${gbp0(plan)} a month.`}</p>
-                  <button type="button" disabled={savingPlan} onClick={() => onSavePlan(rounded)} className={primaryBtn}>
-                    {savingPlan ? "Saving…" : `Save ${gbp0(rounded)} a month as plan`}
-                  </button>
-                </>
-              ) : (
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#5d7a45] dark:text-[#a9c48f]">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
-                    <path d="M3.5 8.5l3 3 6-7" />
-                  </svg>
-                  This is your plan
-                </p>
-              )}
-            </div>
+            {/* Nothing to keep when the planned savings do it all. */}
+            {!covered && (
+              <div className="mt-4 flex min-h-[2.5rem] flex-wrap items-center justify-between gap-2">
+                {planChanged ? (
+                  <>
+                    <p className="text-xs text-gray-400">{plan === null ? "Like this pace? Keep it with the goal." : `Your plan is ${gbp0(plan)} a month.`}</p>
+                    <button type="button" disabled={savingPlan} onClick={() => onSavePlan({ monthly: rounded })} className={primaryBtn}>
+                      {savingPlan ? "Saving…" : `Save ${gbp0(rounded)} a month as plan`}
+                    </button>
+                  </>
+                ) : (
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#5d7a45] dark:text-[#a9c48f]">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+                      <path d="M3.5 8.5l3 3 6-7" />
+                    </svg>
+                    This is your plan
+                  </p>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -452,47 +507,59 @@ function GoalCard({
   );
 }
 
-/** When the goal lands on the amounts already planned month by month — whatever the slider says. */
-function PlannedMonths({
-  goal,
-  saved,
-  planned: { month, since, until, balance, then },
-}: {
-  goal: SavingsGoal;
-  saved: number;
-  planned: NonNullable<ReturnType<typeof plannedOutlook>>;
-}) {
-  const early = month && goal.deadline ? monthsBetween(month, goal.deadline) : null;
-  const thenEarly = then && goal.deadline ? monthsBetween(then.month, goal.deadline) : null;
-  // From the rounded ends, so the sum adds up as shown.
-  const added = Math.round(balance) - Math.round(saved);
+/** "Mar 2027", "Jan–Dec 2027", "Nov 2027 – Feb 2028". */
+const monthSpan = (since: string, until: string) => {
   const [from, to] = [formatMonthLabelMid(since), formatMonthLabelMid(until)];
-  const span = since === until ? to : since.slice(0, 4) === until.slice(0, 4) ? `${from.split(" ")[0]}–${to}` : `${from} – ${to}`;
+  if (since === until) return to;
+  return since.slice(0, 4) === until.slice(0, 4) ? `${from.split(" ")[0]}–${to}` : `${from} – ${to}`;
+};
+
+/** What the savings planned in Months put in, what they leave, and what the deadline still asks for. */
+function PlannedMonths({ goal, saved, current, timing }: { goal: SavingsGoal; saved: number; current: string; timing: GoalTiming }) {
+  const { planned, coveredIn, gaps, from } = timing;
+  if (!planned) return null;
+  // Up to where the goal is reached, or all of it.
+  const until = coveredIn ?? planned.until;
+  const balance = Math.round(timing.plannedBy(until));
+  const toCover = timing.leftAt(until);
+  // From the rounded ends, so the sum adds up as shown.
+  const added = balance - Math.round(saved);
+  const strong = (n: number) => <span className="font-semibold text-gray-700 dark:text-gray-200">{gbp0(n)}</span>;
+  const ask = (n: number) => <span className="font-bold text-[#5d7a45] dark:text-[#a9c48f]">{gbp0(n)}</span>;
+
+  const { deadline } = goal;
+  const open = deadline !== null && goalOutlook(goal, saved, current).deadlineState === "ok";
+  const short = open ? timing.leftAt(deadline) : 0;
+  const needed = open ? timing.neededBy(deadline) : null;
   return (
-    <div className="mb-5 rounded-2xl bg-gray-50 px-4 py-3 dark:bg-gray-800/50">
+    <div className={`rounded-2xl bg-gray-50 px-4 py-3 dark:bg-gray-800/50 ${coveredIn ? "mb-2" : "mb-5"}`}>
       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">Planned savings</p>
       <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
         <span className="text-2xl font-extrabold tabular-nums tracking-tight">
-          {month ? formatMonthLabelMid(month) : `${gbp0(Math.round(goal.target) - Math.round(balance))} short`}
+          {added < 0 ? "−" : ""}
+          {gbp0(Math.abs(added))}
         </span>
-        {month === null ? (
-          <span className="text-xs text-gray-500 dark:text-gray-400">by {to}, the last month planned</span>
-        ) : (
-          early !== null && <span className={`text-xs font-semibold ${deadlineTone(early)}`}>{deadlineNote(early)}</span>
-        )}
+        <span className="text-xs text-gray-500 dark:text-gray-400">{monthSpan(planned.since, until)}</span>
       </p>
-      <p className="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
-        {gbp0(saved)} now {added < 0 ? "−" : "+"} {gbp0(Math.abs(added))} planned {span} ={" "}
-        <span className="font-semibold text-gray-700 dark:text-gray-200">{gbp0(balance)}</span>
-        {goal.saved != null && <>, if it all goes to this goal</>}
-      </p>
-      {then && goal.monthly && (
-        <p className="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
-          Then {gbp0(goal.monthly)} a month from {formatMonthLabelMid(then.from)} gets you there in{" "}
-          <span className="font-semibold text-gray-700 dark:text-gray-200">{formatMonthLabelMid(then.month)}</span>
-          {thenEarly !== null && <> <span className={`whitespace-nowrap font-semibold ${deadlineTone(thenEarly)}`}>{deadlineNote(thenEarly)}</span></>}
+      <div className="mt-1 space-y-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+        <p>
+          Takes {gbp0(saved)} to {strong(balance)}, {toCover > 0 ? <>leaving {strong(toCover)} to go</> : "enough on its own"}
+          {goal.saved != null && " if it all goes to this goal"}
         </p>
-      )}
+        {open && short > 0 && (
+          <p>
+            To make {formatMonthLabelMid(deadline)},{" "}
+            {needed !== null ? (
+              <>
+                save {ask(needed)} {gaps ? "in other months" : `a month from ${formatMonthLabelMid(from)}`}
+              </>
+            ) : (
+              // Every month up to the deadline is planned, so it's the plan that has to grow.
+              <>plan {ask(short)} more in Months</>
+            )}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -523,13 +590,10 @@ const FlagIcon = ({ className }: { className?: string }) => (
 
 /**
  * What the hero strip ends on: when it'll be reached, how that compares with the
- * deadline (`note`), and on what (`sub`). The savings planned month by month
- * come first, carried on at the goal's fixed amount if they run out; if that
- * doesn't get there, or none are planned, it's the fixed amount alone.
+ * deadline (`note`), and on what (`sub`) — timed the way the planner is set to.
  */
 function heroOutlook(goal: SavingsGoal, rows: SavingsRow[], saved: number, current: string): { headline: string; note?: string; sub: string; late?: boolean } {
-  const { remaining, first, monthsLeft, deadlineState, needed, plan, months } = goalOutlook(goal, saved, current);
-  const from = first > addMonths(current, 1) ? ` from ${formatMonthLabelMid(first)}` : "";
+  const { remaining, deadlineState, plan } = goalOutlook(goal, saved, current);
   if (remaining <= 0) {
     return { headline: "Reached", sub: saved > goal.target ? `${gbp0(saved - goal.target)} past the target` : "right on the target" };
   }
@@ -538,30 +602,41 @@ function heroOutlook(goal: SavingsGoal, rows: SavingsRow[], saved: number, curre
     const note = early === null ? undefined : early >= 0 ? "on time" : `${spanLabel(-early)} late`;
     return { headline: formatMonthLabelMid(month), note, sub, late: early !== null && early < 0 };
   };
-  const planned = plannedOutlook(goal, rows, saved, current);
+  const timing = goalTiming(goal, rows, saved, current, basisOf(goal));
+  const { planned, from, gaps, coveredIn } = timing;
   // A goal with its own amount can't be sure of every pound that's planned.
   const own = goal.saved != null;
-  if (planned?.month) return lands(planned.month, own ? "if all planned savings go to it" : "on your planned savings");
-  if (planned?.then && plan !== null) return lands(planned.then.month, `${own ? "all " : ""}planned savings, then ${gbp0(plan)} a month`);
-  if (plan !== null && months !== null) {
-    if (months > MAX_MONTHS) return { headline: "100+ years", sub: `at ${gbp0(plan)} a month${from}`, late: monthsLeft !== null };
-    return lands(reachMonth(first, months), `at ${gbp0(plan)} a month${from}`);
+  const onPlanned = own ? "if all planned savings go to it" : "on your planned savings";
+  if (coveredIn) return lands(coveredIn, onPlanned);
+
+  if (plan !== null) {
+    const { month } = timing.reachOn(plan);
+    const sub = planned
+      ? `${own ? "all " : ""}planned savings, ${gaps ? `${gbp0(plan)} in other months` : `then ${gbp0(plan)} a month`}`
+      : `at ${gbp0(plan)} a month${from > addMonths(current, 1) ? ` from ${formatMonthLabelMid(from)}` : ""}`;
+    return month ? lands(month, sub) : { headline: "100+ years", sub, late: goal.deadline !== null };
   }
-  if (needed !== null && goal.deadline) return { headline: `${gbp0(needed)} a month`, sub: `${from.trim() ? `${from.trim()} ` : ""}to make ${formatMonthLabelMid(goal.deadline)}` };
+  // Planned with gaps, and no fixed amount to fill them: the plan still gets there.
+  if (timing.alone) return lands(timing.alone, onPlanned);
+  const needed = deadlineState === "ok" ? timing.neededBy(goal.deadline!) : null;
+  if (needed !== null) {
+    const when = gaps ? "in other months " : from > addMonths(current, 1) ? `from ${formatMonthLabelMid(from)} ` : "";
+    return { headline: `${gbp0(needed)} a month`, sub: `${when}to make ${formatMonthLabelMid(goal.deadline!)}` };
+  }
   if (deadlineState && deadlineState !== "ok") {
     const headline = deadlineState === "now" ? "Due this month" : deadlineState === "beforeStart" ? "Deadline before start" : "Deadline passed";
     return { headline, sub: "edit the goal to move it", late: true };
   }
   if (planned) {
-    const short = Math.round(goal.target) - Math.round(planned.balance);
-    return { headline: `${gbp0(short)} short`, sub: `by ${formatMonthLabelMid(planned.until)} on your planned savings` };
+    const late = goal.deadline !== null && planned.until >= goal.deadline;
+    return { headline: `${gbp0(timing.leftAt(planned.until))} short`, sub: `by ${formatMonthLabelMid(planned.until)} on your planned savings`, late };
   }
   return { headline: "No plan yet", sub: "pick a monthly amount" };
 }
 
 /**
- * The goal on the Savings hero: how far along it is and when it lands on the
- * planned savings. The whole strip opens the planner.
+ * The goal on the Savings hero: how far along it is and when it lands on its
+ * plan. The whole strip opens the planner.
  */
 export function HeroGoal({
   goal,

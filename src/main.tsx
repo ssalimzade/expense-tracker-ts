@@ -78,6 +78,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             q.state.status === "success" &&
             q.queryKey[0] !== "worksheet" &&
             q.queryKey[2] !== "preview",
+          // An unsent save can't be resumed after a reload (its function isn't
+          // stored), so it mustn't come back looking as if it's still on its way.
+          shouldDehydrateMutation: () => false,
         },
       }}
     >
