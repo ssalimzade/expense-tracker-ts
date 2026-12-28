@@ -114,26 +114,27 @@ export const spanLabel = (months: number) => {
  * amount adds the savings planned from its first saving month.
  *
  * Null when nothing is planned. `month` is null when the plan runs out first;
- * `balance` and `until` then describe its last planned month.
+ * `balance` and `until` then describe its last planned month. `since` is the
+ * first month counted. Compared in whole pounds, as shown.
  */
 export function plannedOutlook(goal: SavingsGoal, rows: SavingsRow[], saved: number, current: string) {
   const own = goal.saved != null;
   const from = own ? firstSavingMonth(goal, current) : addMonths(current, 1);
+  const target = Math.round(goal.target);
   const ahead = rows
     .map((r) => ({ month: r.start_date.slice(0, 7), savings: r.savings ?? 0, adjustments: r.adjustments ?? 0, ending: r.ending_balance ?? 0 }))
-    .filter((r) => r.month >= from)
+    // A month with nothing entered isn't part of the plan.
+    .filter((r) => r.month >= from && (r.savings !== 0 || (!own && r.adjustments !== 0)))
     .sort((a, b) => a.month.localeCompare(b.month));
-  if (!ahead.some((r) => r.savings > 0)) return null;
+  if (!ahead.some((r) => r.savings > 0 || (!own && r.adjustments > 0))) return null;
 
   let balance = saved;
-  let until = from;
+  const since = ahead[0].month;
+  let until = since;
   for (const r of ahead) {
-    // A month with nothing entered isn't part of the plan.
-    if (!r.savings && (own || !r.adjustments)) continue;
     balance = own ? balance + r.savings : r.ending;
     until = r.month;
-    // Half a penny of slack for float error in the running balance.
-    if (balance >= goal.target - 0.005) return { month: r.month, until, balance };
+    if (Math.round(balance) >= target) return { month: r.month, since, until, balance };
   }
-  return { month: null, until, balance };
+  return { month: null, since, until, balance };
 }

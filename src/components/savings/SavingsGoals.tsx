@@ -456,7 +456,7 @@ function GoalCard({
 function PlannedMonths({
   goal,
   saved,
-  planned: { month, until, balance },
+  planned: { month, since, until, balance },
 }: {
   goal: SavingsGoal;
   saved: number;
@@ -465,22 +465,25 @@ function PlannedMonths({
   const early = month && goal.deadline ? monthsBetween(month, goal.deadline) : null;
   // From the rounded ends, so the sum adds up as shown.
   const added = Math.round(balance) - Math.round(saved);
+  const [from, to] = [formatMonthLabelMid(since), formatMonthLabelMid(until)];
+  const span = since === until ? to : since.slice(0, 4) === until.slice(0, 4) ? `${from.split(" ")[0]}–${to}` : `${from} – ${to}`;
   return (
     <div className="mb-5 rounded-2xl bg-gray-50 px-4 py-3 dark:bg-gray-800/50">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">With your planned months</p>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">With the savings planned in Months</p>
       <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
         <span className="text-2xl font-extrabold tabular-nums tracking-tight">
-          {month ? formatMonthLabelMid(month) : `${gbp0(Math.max(1, Math.round(goal.target - balance)))} short`}
+          {month ? formatMonthLabelMid(month) : `${gbp0(Math.round(goal.target) - Math.round(balance))} short`}
         </span>
         {month === null ? (
-          <span className="text-xs text-gray-400">when your plan ends in {formatMonthLabelMid(until)}</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">by {to}, the last month planned</span>
         ) : (
           early !== null && <span className={`text-xs font-semibold ${deadlineTone(early)}`}>{deadlineNote(early)}</span>
         )}
       </p>
       <p className="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
-        {gbp0(saved)} now {added < 0 ? "−" : "+"} {gbp0(Math.abs(added))} planned by {formatMonthLabelMid(until)} ={" "}
+        {gbp0(saved)} now {added < 0 ? "−" : "+"} {gbp0(Math.abs(added))} planned {span} ={" "}
         <span className="font-semibold text-gray-700 dark:text-gray-200">{gbp0(balance)}</span>
+        {goal.saved != null && <>, if it all goes to this goal</>}
       </p>
     </div>
   );
