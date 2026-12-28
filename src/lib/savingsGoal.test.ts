@@ -126,6 +126,10 @@ describe("goalOutlook", () => {
     expect(goalOutlook({ ...goal, deadline: "2026-12" }, 0, "2026-11").deadlineState).toBe("ok");
   });
 
+  it("counts as reached once it shows as reached", () => {
+    expect(goalOutlook(goal, 21_599.6, "2026-11")).toMatchObject({ remaining: 0, pct: 100 });
+  });
+
   it("treats a £0 plan as none and caps progress at 100%", () => {
     expect(goalOutlook({ ...goal, monthly: 0 }, 30_000, "2026-11")).toMatchObject({ remaining: 0, pct: 100, plan: null });
   });
@@ -201,11 +205,38 @@ describe("goalTiming, planned", () => {
     expect(plan({ target: 3_000 }, 1_000, bonus)).toMatchObject({ alone: "2027-12", coveredIn: null });
   });
 
-  it("keeps a month entered as £0 at £0, but not ones after the plan ends", () => {
-    const pause = [row("2027-01", 1_000, 2_000), row("2027-02", 0, 2_000), row("2027-03", 1_000, 3_000), row("2027-04", 0, 3_000)];
-    const t = plan({}, 1_000, pause);
-    expect(t).toMatchObject({ gaps: false, from: "2027-04" });
-    expect(t.reachOn(1_000)).toEqual({ month: "2027-05", months: 5 });
+  it("fills £0 months too, as Months can't say whether £0 was meant", () => {
+    const homeOnly = [row("2027-01", 0, 1_000), row("2027-02", 0, 1_000), row("2027-12", 100, 1_100)];
+    const t = plan({ target: 3_000 }, 1_000, homeOnly);
+    expect(t).toMatchObject({ gaps: true, since: "2027-01" });
+    expect(t.reachOn(500)).toEqual({ month: "2027-04", months: 4 });
+  });
+
+  it("still counts a month whose savings and withdrawal cancel out", () => {
+    const even = [row("2027-01", 500, 1_500), { ...row("2027-02", 500, 1_500), adjustments: -500 }];
+    const t = plan({ target: 3_000 }, 1_000, even);
+    expect(t.from).toBe("2027-03");
+    expect(t.reachOn(500)).toEqual({ month: "2027-05", months: 5 });
+  });
+
+  it("starts from the opening balance when the first month is still to come", () => {
+    const seed = [{ ...row("2027-01", 1_000, 6_000), starting_balance: 5_000 }];
+    expect(plan({ target: 6_000 }, 0, seed).coveredIn).toBe("2027-01");
+  });
+
+  it("counts as there once it gets there, even if money is planned to come out later", () => {
+    const dip = [row("2027-01", 2_000, 3_000), row("2027-02", 500, 3_500), { ...row("2027-05", 0, 2_000), adjustments: -1_500 }];
+    const t = plan({ target: 3_000 }, 1_000, dip);
+    expect(t.coveredIn).toBe("2027-01");
+    expect(t.shortBy("2027-06")).toBe(0);
+    expect(t.neededBy("2027-06")).toBeNull();
+  });
+
+  it("asks the least that gets there at any point before the deadline", () => {
+    const dip = [row("2027-02", 1_500, 2_500), { ...row("2027-04", 0, 500), adjustments: -2_000 }];
+    const t = plan({ target: 3_000 }, 1_000, dip);
+    expect(t.neededBy("2027-04")).toBe(250);
+    expect(t.reachOn(250)).toEqual({ month: "2027-03", months: 3 });
   });
 
   it("counts planned adjustments and money taken out, for the whole balance only", () => {
@@ -229,6 +260,12 @@ describe("goalTiming, planned", () => {
     expect(t.monthlyOver(6)).toEqual({ monthly: 1_600, months: 6 });
     // The first four are planned, so the fifth is the soonest.
     expect(t.monthlyOver(2)).toEqual({ monthly: 3_200, months: 5 });
+  });
+
+  it("never takes longer than the planned savings alone", () => {
+    const t = plan({ target: 3_000 }, 1_000, [row("2027-12", 2_000, 3_000)]);
+    expect(t.monthlyOver(20)).toEqual({ monthly: 1, months: 12 });
+    expect(t.reachOn(1)).toEqual({ month: "2027-12", months: 12 });
   });
 
   it("is the same as fixed with nothing planned", () => {

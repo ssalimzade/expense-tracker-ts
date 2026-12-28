@@ -69,10 +69,13 @@ export const reachMonth = (first: string, months: number) => addMonths(first, Ma
 
 export type DeadlineState = "ok" | "passed" | "now" | "beforeStart";
 
-/** Where a goal stands with `saved` put by: what's left, how far along, and its saved monthly amount. */
+/**
+ * Where a goal stands with `saved` put by: what's left, in whole pounds as shown,
+ * how far along, and its saved monthly amount.
+ */
 export function goalOutlook(goal: SavingsGoal, saved: number, current: string) {
-  const remaining = Math.max(0, goal.target - saved);
-  const pct = Math.min(100, Math.max(0, (saved / goal.target) * 100));
+  const remaining = Math.max(0, Math.round(goal.target) - Math.round(saved));
+  const pct = remaining === 0 ? 100 : Math.min(100, Math.max(0, (saved / goal.target) * 100));
   const first = firstSavingMonth(goal, current);
   const deadlineState: DeadlineState | null = !goal.deadline
     ? null
@@ -101,25 +104,32 @@ export type GoalBasis = "fixed" | "planned";
 
 /**
  * The savings planned for months still to come, by month, or null when nothing
- * is. Every month entered up to the last one with an amount counts, a £0 one
- * included; months never entered are left out, for the fixed amount to fill.
+ * is. Only months with an amount count: Months shows £0 whether or not it was
+ * typed, so a £0 month is one left for the fixed amount to fill.
  *
  * A goal that counts the whole balance takes everything that moves it, so it
- * follows the ending balances in Months: adjustments, and savings planned before
- * the goal's start. A goal with its own amount takes savings from its start.
+ * follows the ending balances in Months: adjustments, savings planned before the
+ * goal's start, and the opening balance when the very first month is still to
+ * come. A goal with its own amount takes savings from its start.
  */
 function plannedMonths(goal: SavingsGoal, rows: SavingsRow[], current: string) {
   const own = goal.saved != null;
   const from = own ? firstSavingMonth(goal, current) : addMonths(current, 1);
-  const ahead = rows
-    .map((r) => ({ month: r.start_date.slice(0, 7), amount: (r.savings ?? 0) + (own ? 0 : r.adjustments ?? 0) }))
-    .filter((r) => r.month >= from)
-    .sort((a, b) => a.month.localeCompare(b.month));
-  const entered = ahead.filter((r) => r.amount !== 0);
+  const sorted = rows.map((r) => ({ ...r, month: r.start_date.slice(0, 7) })).sort((a, b) => a.month.localeCompare(b.month));
+  const entered = sorted
+    .map((r, i) => {
+      const opening = i === 0 && r.month > current ? r.starting_balance ?? 0 : 0;
+      const parts = own ? [r.savings ?? 0] : [r.savings ?? 0, r.adjustments ?? 0, opening];
+      // Kept when they cancel out: something was still planned for that month.
+      return { month: r.month, amount: parts.reduce((a, b) => a + b, 0), any: parts.some((n) => n !== 0) };
+    })
+    .filter((r) => r.month >= from && r.any);
   if (!entered.some((r) => r.amount > 0)) return null;
-  const since = entered[0].month;
-  const until = entered[entered.length - 1].month;
-  return { since, until, amounts: new Map(ahead.filter((r) => r.month <= until).map((r) => [r.month, r.amount])) };
+  return {
+    since: entered[0].month,
+    until: entered[entered.length - 1].month,
+    amounts: new Map(entered.map((r) => [r.month, r.amount])),
+  };
 }
 
 /**
@@ -137,18 +147,26 @@ export function goalTiming(goal: SavingsGoal, rows: SavingsRow[], saved: number,
 
   /** When saving starts: the first month anything goes in. */
   const since = planned && planned.since < first ? planned.since : first;
-  /** The month after which every month takes the fixed amount. */
+  /** The month from which every month takes the fixed amount. */
   const from = planned ? later(first, addMonths(planned.until, 1)) : first;
 
   const plannedBy = (month: string) => [...amounts].reduce((sum, [m, n]) => (m <= month ? sum + n : sum), saved);
   const leftAt = (month: string) => Math.max(0, target - Math.round(plannedBy(month)));
+  // Money planned to come out can drop the balance again after a planned month,
+  // so getting there "by" a month looks at every point it could peak up to then:
+  // each planned month, the month before each, and the month itself.
+  const peaks = [...amounts.keys()].flatMap((m) => [addMonths(m, -1), m]).filter((m) => m >= next);
+  const upTo = (month: string) => [...peaks.filter((m) => m < month), month];
+  /** The least the planned savings are short by at any point up to `month`; 0 once they get there. */
+  const shortBy = (month: string) => Math.min(...upTo(month).map(leftAt));
   /** How many months up to and including `month` take the fixed amount. */
   const fixedBy = (month: string) =>
     Math.max(0, monthsBetween(first, month) + 1) - [...amounts.keys()].filter((m) => m >= first && m <= month).length;
-  /** The fixed amount that gets there by `month`; null when no month takes one, or none is needed. */
+  /** The least fixed amount that gets there by `month`; null when no month takes one, or none is needed. */
   const neededBy = (month: string) => {
-    const [left, months] = [leftAt(month), fixedBy(month)];
-    return left > 0 && months > 0 ? monthlyFor(left, months) : null;
+    if (shortBy(month) === 0) return null;
+    const options = upTo(month).filter((m) => fixedBy(m) > 0).map((m) => monthlyFor(leftAt(m), fixedBy(m)));
+    return options.length ? Math.min(...options) : null;
   };
 
   /** When it's reached on `monthly`, and after how many months of saving. `month` is null past MAX_MONTHS. */
@@ -162,20 +180,24 @@ export function goalTiming(goal: SavingsGoal, rows: SavingsRow[], saved: number,
     return { month: more <= MAX_MONTHS ? reachMonth(from, more) : null, months: monthsBetween(since, from) + more };
   };
 
-  /** The fixed amount that takes about `months` of saving — the soonest it can change, if that's later. */
-  const monthlyOver = (months: number) => {
-    let n = months;
-    while (fixedBy(addMonths(since, n - 1)) < 1) n++;
-    return { monthly: Math.max(1, neededBy(addMonths(since, n - 1)) ?? 1), months: n };
-  };
-
+  /** The month the planned savings get there with nothing else going in, or null. */
   const alone = planned ? reachOn(0).month : null;
-  /** The month the planned savings get there before any fixed amount goes in, or null. */
+  /** The same, when no month before it takes the fixed amount either. */
   const coveredIn = alone && fixedBy(alone) === 0 ? alone : null;
-  /** Whether some months before the plan's end have nothing entered, so take the fixed amount. */
+  /** Whether some months before the plan's end have nothing planned, so take the fixed amount. */
   const gaps = planned !== null && fixedBy(planned.until) > 0;
 
-  return { planned, since, from, alone, coveredIn, gaps, plannedBy, leftAt, fixedBy, neededBy, reachOn, monthlyOver };
+  /**
+   * The fixed amount that takes about `months` of saving. Never sooner than the
+   * first month it can change, nor later than the planned savings get there alone.
+   */
+  const monthlyOver = (months: number) => {
+    let n = alone ? Math.min(months, monthsBetween(since, alone) + 1) : months;
+    while (fixedBy(addMonths(since, n - 1)) < 1) n++;
+    return { monthly: neededBy(addMonths(since, n - 1)) ?? 1, months: n };
+  };
+
+  return { planned, since, from, alone, coveredIn, gaps, plannedBy, leftAt, shortBy, fixedBy, neededBy, reachOn, monthlyOver };
 }
 
 export type GoalTiming = ReturnType<typeof goalTiming>;

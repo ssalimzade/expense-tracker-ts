@@ -529,7 +529,7 @@ function PlannedMonths({ goal, saved, current, timing }: { goal: SavingsGoal; sa
 
   const { deadline } = goal;
   const open = deadline !== null && goalOutlook(goal, saved, current).deadlineState === "ok";
-  const short = open ? timing.leftAt(deadline) : 0;
+  const short = open ? timing.shortBy(deadline) : 0;
   const needed = open ? timing.neededBy(deadline) : null;
   return (
     <div className={`rounded-2xl bg-gray-50 px-4 py-3 dark:bg-gray-800/50 ${coveredIn ? "mb-2" : "mb-5"}`}>
