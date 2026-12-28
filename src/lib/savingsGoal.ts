@@ -103,3 +103,38 @@ export const spanLabel = (months: number) => {
   if (!y) return part(m, "month");
   return m ? `${part(y, "year")} ${part(m, "month")}` : part(y, "year");
 };
+
+/**
+ * When the goal is reached on the savings already planned month by month — the
+ * amounts entered for months still to come, which differ from one to the next.
+ *
+ * A goal that counts the whole balance follows the months' own ending balances,
+ * so it agrees with the Months list to the pound (adjustments, and anything
+ * planned before the goal's start, are in that balance too). A goal with its own
+ * amount adds the savings planned from its first saving month.
+ *
+ * Null when nothing is planned. `month` is null when the plan runs out first;
+ * `balance` and `until` then describe its last planned month. `since` is the
+ * first month counted. Compared in whole pounds, as shown.
+ */
+export function plannedOutlook(goal: SavingsGoal, rows: SavingsRow[], saved: number, current: string) {
+  const own = goal.saved != null;
+  const from = own ? firstSavingMonth(goal, current) : addMonths(current, 1);
+  const target = Math.round(goal.target);
+  const ahead = rows
+    .map((r) => ({ month: r.start_date.slice(0, 7), savings: r.savings ?? 0, adjustments: r.adjustments ?? 0, ending: r.ending_balance ?? 0 }))
+    // A month with nothing entered isn't part of the plan.
+    .filter((r) => r.month >= from && (r.savings !== 0 || (!own && r.adjustments !== 0)))
+    .sort((a, b) => a.month.localeCompare(b.month));
+  if (!ahead.some((r) => r.savings > 0 || (!own && r.adjustments > 0))) return null;
+
+  let balance = saved;
+  const since = ahead[0].month;
+  let until = since;
+  for (const r of ahead) {
+    balance = own ? balance + r.savings : r.ending;
+    until = r.month;
+    if (Math.round(balance) >= target) return { month: r.month, since, until, balance };
+  }
+  return { month: null, since, until, balance };
+}
